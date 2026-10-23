@@ -210,7 +210,8 @@ function findSlots(pageNo, runs, textSlots, segs, rects) {
     if (t.kind === "dots" && inBrackets(t.x0, t.x1, t.y)) continue;
     // "__NATIONAL": a blank too short to write in is where the tick goes
     if (t.kind === "dots" && t.x1 - t.x0 < 18) add({ kind: "box", x: (t.x0 + t.x1) / 2, y: t.y, width: t.x1 - t.x0 });
-    else if (t.kind === "dots") add({ kind: "line", x: t.x0 + 1, y: t.y + 1.5, width: t.x1 - t.x0 - 2 });
+    // Write a little above the dots so they underline the answer instead of crossing it
+    else if (t.kind === "dots") add({ kind: "line", x: t.x0 + 1, y: t.y + 3, width: t.x1 - t.x0 - 2, dotted: true });
     else if (t.kind === "brackets") add({ kind: "box", x: (t.x0 + t.x1) / 2, y: t.y, width: t.x1 - t.x0 });
     else add({ kind: "box", x: (t.x0 + t.x1) / 2, y: t.y, width: t.x1 - t.x0 });
   }

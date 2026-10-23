@@ -416,6 +416,15 @@ const MESSAGES_EN = {
   applyOfficialFormMissing: (place) =>
     `I don't have ${place}'s own form yet, so I'll prepare your answers for you to copy onto the form from the office.`,
 
+  applyOfficialFormFetching: (place) =>
+    `📄 Let me get ${place}'s official bursary form. It takes about 2–3 minutes, and I'll message you as soon as it's ready.
+
+` +
+    `Prefer not to wait? Reply *SKIP* and I'll prepare your answers in Faida's own format instead.`,
+
+  applyOfficialFormStillFetching: (place) =>
+    `⏳ Still getting ${place}'s form. I'll message you as soon as it's ready, or reply *SKIP* to carry on without it.`,
+
   applyOfficialFormReady: ({ title, refCode, leaveBlank, documents, returnTo, outdated = null }) =>
     `✅ *Your form is ready.* It's the official ${title}, filled in with your answers (attached).\n\n` +
     (outdated
@@ -814,6 +823,15 @@ const MESSAGES_SW = {
 
   applyOfficialFormMissing: (place) =>
     `Bado sina fomu ya ${place}, kwa hivyo nitaandaa majibu yako ili uyanakili kwenye fomu ya ofisini.`,
+
+  applyOfficialFormFetching: (place) =>
+    `📄 Ngoja nitafute fomu rasmi ya basari ya ${place}. Inachukua dakika 2–3, na nitakutumia ujumbe ikiwa tayari.
+
+` +
+    `Hutaki kusubiri? Jibu *SKIP* na nitaandaa majibu yako kwa muundo wa Faida badala yake.`,
+
+  applyOfficialFormStillFetching: (place) =>
+    `⏳ Bado natafuta fomu ya ${place}. Nitakutumia ujumbe ikiwa tayari, au jibu *SKIP* kuendelea bila hiyo.`,
 
   applyOfficialFormReady: ({ title, refCode, leaveBlank, documents, returnTo, outdated = null }) =>
     `✅ *Fomu yako iko tayari.* Ni fomu rasmi ya ${title}, imejazwa na majibu yako (imeambatishwa).\n\n` +

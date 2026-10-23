@@ -26,6 +26,7 @@ const {
 } = require("../lib/applications");
 const { getForm, isExpired } = require("../forms/registry");
 const { fillForm } = require("../forms/fill");
+const formsOnDemand = require("../forms/ondemand");
 const {
   generateReferenceCode,
   formatApplicationDocument,
@@ -368,7 +369,7 @@ async function handleMessage(userId, text, session, meta = {}) {
     }
   }
 
-  const { reply, updates, routeToAi, officialForm } = processMessage(text, session, meta);
+  const { reply, updates, routeToAi, officialForm, fetchForm } = processMessage(text, session, meta);
 
   if (routeToAi && isProfileComplete(session) && aiOn()) {
     return handleNaturalAiChat(userId, { ...session, ...updates }, rawText);
@@ -433,6 +434,9 @@ async function handleMessage(userId, text, session, meta = {}) {
       }
     }
   }
+
+  // No stored form for that constituency: fetch and map it in the background
+  if (fetchForm) formsOnDemand.requestForm(fetchForm.place, userId, fetchForm.benefitId);
 
   // An official form was completed: send the issuing body's own PDF, filled in
   if (officialForm) {
@@ -1656,6 +1660,7 @@ function buildCurrentFieldQuestion(session) {
   const msgs = getMessages(session.language);
   const app = session.application;
   if (!app) return "";
+  if (app.templateId?.startsWith("fetching:")) return msgs.applyOfficialFormStillFetching(app.answers?.constituency || "");
   const form = getFormForBenefit(app.benefitId || "any-id", app.templateId);
   const field = form.fields[app.currentFieldIndex];
   if (!field) return msgs.applyCompleteHeader("Unknown", "FAIDA-NONE");
@@ -1673,6 +1678,18 @@ function handleApplicationInput(session, rawText, baseUpdates) {
   const app = session.application;
   const lang = session.language || "en";
   if (!app || !app.benefitId) return toResults(session, baseUpdates);
+
+  // Waiting for this place's official form to be fetched and mapped
+  if (app.templateId?.startsWith("fetching:")) {
+    const place = app.answers?.constituency || "";
+    const skip = /^(skip|ruka|endelea|continue)$/i.test((rawText || "").trim());
+    if (!skip && formsOnDemand.isPending(place)) {
+      return { reply: msgs.applyOfficialFormStillFetching(place), updates: baseUpdates };
+    }
+    // Skipped, or the fetch is over (its message may have been missed)
+    const next = continueAfterFormFetch(session, { skipped: skip });
+    return { reply: next.reply, updates: { ...baseUpdates, ...next.updates } };
+  }
 
   let form = getFormForBenefit(app.benefitId, app.templateId);
   let fields = form.fields;
@@ -1702,6 +1719,14 @@ function handleApplicationInput(session, rawText, baseUpdates) {
   let formNote = "";
   if (field.key === "constituency" && app.currentFieldIndex === 0 && /^(place|official)/.test(templateId || "")) {
     templateId = resolvePlaceTemplate(app.benefitId, newAnswers.constituency);
+    if (templateId.startsWith("place-fallback:") && formsOnDemand.canFetch(newAnswers.constituency)) {
+      const fetchingApp = { ...app, templateId: `fetching:${app.benefitId}`, answers: newAnswers, currentFieldIndex: 1 };
+      return {
+        reply: msgs.applyOfficialFormFetching(newAnswers.constituency),
+        updates: { ...baseUpdates, step: "application", application: fetchingApp },
+        fetchForm: { place: newAnswers.constituency, benefitId: app.benefitId },
+      };
+    }
     form = getFormForBenefit(app.benefitId, templateId);
     fields = form.fields;
     formNote = form.official
@@ -1736,6 +1761,41 @@ function handleApplicationInput(session, rawText, baseUpdates) {
       application: advancedApp,
     },
   };
+}
+
+/**
+ * After a form fetch (or SKIP while waiting): carry on with the place's
+ * official form if it's now stored, else with Faida's own questions.
+ * Returns { reply, updates }.
+ */
+function continueAfterFormFetch(session, { skipped = false } = {}) {
+  const msgs = getMessages(session.language);
+  const app = session.application;
+  const place = app.answers?.constituency || "";
+  const templateId = skipped ? `place-fallback:${app.benefitId}` : resolvePlaceTemplate(app.benefitId, place);
+  const form = getFormForBenefit(app.benefitId, templateId);
+  const note = form.official
+    ? msgs.applyOfficialFormFound(form.official.title, form.fields.length - 1, outdatedYear(form.official))
+    : msgs.applyOfficialFormMissing(place);
+  let nextIdx = 1;
+  while (nextIdx < form.fields.length && form.fields[nextIdx].askIf && !shouldAsk(form.fields[nextIdx], app.answers || {})) nextIdx++;
+  const nextApp = { ...app, templateId, currentFieldIndex: nextIdx };
+  return {
+    reply: note + "\n\n" + buildCurrentFieldQuestion({ ...session, application: nextApp }),
+    updates: { step: "application", application: nextApp },
+  };
+}
+
+/**
+ * Called when a background form fetch finishes. If the user is still
+ * waiting on it, moves their application on and returns the message to
+ * send them; otherwise returns null.
+ */
+function resumeAfterFormFetch(userId, session) {
+  if (!session?.application?.templateId?.startsWith("fetching:")) return null;
+  const { reply, updates } = continueAfterFormFetch(session);
+  updateSession(userId, updates);
+  return reply;
 }
 
 /** "FY 2024/2025" for a form whose cycle has ended, else null. */
@@ -1854,4 +1914,4 @@ function completeApplication(session, baseUpdates) {
   };
 }
 
-module.exports = { handleMessage, processMessage };
+module.exports = { handleMessage, processMessage, resumeAfterFormFetch };

@@ -17,7 +17,8 @@ const qrcode = require("qrcode-terminal");
 const path = require("path");
 const fs = require("fs");
 
-const { handleMessage } = require("./handler");
+const { handleMessage, resumeAfterFormFetch } = require("./handler");
+const { setFormReadyNotifier } = require("../forms/ondemand");
 const { getOrCreate } = require("../lib/session");
 const { startReminderScheduler } = require("../lib/reminders");
 const { logIncoming, logReply, logError, logger } = require("../lib/logger");
@@ -52,6 +53,18 @@ function runForUser(userId, task) {
 // Latest live socket — reconnects replace it, and the reminder scheduler
 // (started once) must always send through the current one.
 let activeSock = null;
+
+// A constituency's form was fetched in the background: pick the user's
+// application up again (in their queue, so it can't race their messages)
+setFormReadyNotifier(({ userId }) =>
+  runForUser(userId, async () => {
+    const reply = resumeAfterFormFetch(userId, await getOrCreate(userId));
+    if (!reply) return; // they moved on while it was fetching
+    if (!activeSock) throw new Error("WhatsApp not connected");
+    await activeSock.sendMessage(userId, { text: reply });
+    logReply(userId, reply);
+  })
+);
 
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);

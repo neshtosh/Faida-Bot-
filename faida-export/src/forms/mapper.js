@@ -117,7 +117,7 @@ const REVIEW_TOOL = {
   input_schema: {
     type: "object",
     additionalProperties: false,
-    required: ["verdict", "confidence", "fixes", "missing", "notes"],
+    required: ["verdict", "confidence", "fixes", "missing", "additions", "notes"],
     properties: {
       verdict: { type: "string", enum: ["pass", "needs_fixes", "unusable"] },
       confidence: { type: "number", description: "0 to 1: how sure you are the filled form would be accepted as correctly filled" },
@@ -138,7 +138,24 @@ const REVIEW_TOOL = {
           },
         },
       },
-      missing: { type: "array", items: { type: "string" }, description: "applicant fields on the form that were left empty but shouldn't be" },
+      missing: { type: "array", items: { type: "string" }, description: "applicant blanks still empty (label and page), i.e. not mapped to any question" },
+      additions: {
+        type: "array",
+        description: "for each missing blank you can map: a question for it and the slot it's written in",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["slot", "key", "type", "options", "label", "sampleValue"],
+          properties: {
+            slot: { type: "string" },
+            key: { type: "string", description: "camelCase; an existing question's key if that question's answer belongs here too" },
+            type: { type: "string", enum: ["text", "choice", "money", "number", "phone", "kenyanId", "date"] },
+            options: { anyOf: [{ type: "array", items: { type: "string" } }, { type: "null" }] },
+            label: bilingual,
+            sampleValue: { type: "string" },
+          },
+        },
+      },
       notes: { type: "string" },
     },
   },
@@ -170,7 +187,7 @@ Check every numbered placement:
 - ticks (X) are inside the box/brackets of the right option
 - nothing runs off the page or into the next field
 
-Then look for applicant fields on the form that were left empty but have an answer we know.
+Then list in "missing" every blank the APPLICANT should fill that is still empty. Every mapped answer has a sample value, so an empty applicant blank means nothing was mapped to it: list it even if you think the sample just lacks a value. Leave out signatures, dates of signing, and anything for officials, schools or chiefs. For each missing blank you can, add it in "additions": a short friendly question (English and natural Kiswahili), the slot it's written in, and a fictional sample answer.
 
 For each problem give a fix: preferably the slot id of the correct blank; otherwise dx/dy in PDF points (dy positive = up); or remove. A tick drawn over printed choice words ("Alive/Dead", "YES/NO") should become asText with the slot of the blank beside the words. Verdict "pass" only if the form would be accepted as neatly and correctly filled. Be strict: a wrong field is worse than a slightly misaligned one. Don't remove a placement only because this sample leaves it empty (e.g. an "other" answer); other applicants will need it.`;
 
@@ -182,8 +199,11 @@ function resolvePlacement(raw, slotsById) {
   if (slot) {
     if (tick) {
       const cx = slot.kind === "cell" || slot.kind === "line" ? slot.x + slot.width / 2 : slot.x;
-      out.x = round(cx - TICK_W / 2);
-      out.y = round(slot.y);
+      // Tight "( )" brackets: a smaller X that fits between them
+      const size = slot.kind === "box" && slot.width < 9 ? 8 : null;
+      out.x = round(cx - (size ? (TICK_W * size) / 11 : TICK_W) / 2);
+      out.y = round(slot.y + (size ? 0.5 : 0));
+      if (size) out.size = size;
     } else {
       out.x = round(slot.x);
       out.y = round(slot.y);
@@ -323,6 +343,20 @@ function applyFixes(spec, fixes, slotsById) {
   return applied;
 }
 
+/** Blanks the review found unmapped: add their questions and placements. */
+function addQuestions(spec, sample, additions, slotsById) {
+  for (const a of additions) {
+    if (!slotsById.has(a.slot)) continue;
+    if (spec.placements.some((p) => p.slot === a.slot)) continue;
+    if (!spec.questions.some((q) => q.key === a.key)) {
+      // Added late, so applicants may skip it
+      spec.questions.push({ key: a.key, type: a.type, label: a.label, ...(a.options ? { options: a.options } : {}), optional: true });
+    }
+    if (!sample[a.key]) sample[a.key] = a.sampleValue;
+    spec.placements.push(resolvePlacement({ slot: a.slot, key: a.key, format: a.type === "money" ? "money" : null }, slotsById));
+  }
+}
+
 /**
  * Maps a form end to end. Returns { status: "live"|"needs-review", spec,
  * report, dir }. Writes forms/<formId>/ (or under opts.formsDir).
@@ -379,12 +413,14 @@ async function mapForm({ client, pdfBytes, formId, offerId, place, sourceUrl, fo
     issues = await checkSpec(spec, pages, sample);
     last = await review(client, spec, sample, pages, issues, usage);
     const errors = issues.filter((i) => i.level === "error").length;
-    rounds.push({ round, nudged, errors, warnings: issues.length - errors, verdict: last.verdict, confidence: last.confidence, fixes: last.fixes.map(({ index, problem }) => ({ index, problem })), missing: last.missing, notes: last.notes });
-    log(`Round ${round}: ${errors} measured errors, review "${last.verdict}" (${Math.round(last.confidence * 100)}%), ${last.fixes.length} fixes${nudged ? `, ${nudged} fixed by measurement` : ""}`);
+    rounds.push({ round, nudged, errors, warnings: issues.length - errors, verdict: last.verdict, confidence: last.confidence, fixes: last.fixes.map(({ index, problem }) => ({ index, problem })), missing: last.missing, added: (last.additions || []).map((a) => `${a.key} → ${a.slot}`), notes: last.notes });
+    log(`Round ${round}: ${errors} measured errors, review "${last.verdict}" (${Math.round(last.confidence * 100)}%), ${last.fixes.length} fixes, ${(last.additions || []).length} added${nudged ? `, ${nudged} fixed by measurement` : ""}`);
     if (last.verdict === "unusable") break;
-    if (last.verdict === "pass" && errors === 0 && !last.fixes.length) break;
-    if (!last.fixes.length) break;
+    const additions = last.additions || [];
+    if (last.verdict === "pass" && errors === 0 && !last.fixes.length && !additions.length) break;
+    if (!last.fixes.length && !additions.length) break;
     applyFixes(spec, last.fixes, slotsById);
+    addQuestions(spec, sample, additions, slotsById);
     if (round === MAX_ROUNDS) {
       // Fixes from the last review haven't been checked yet
       await ticksOverWordsToText(spec, pages);
@@ -394,21 +430,25 @@ async function mapForm({ client, pdfBytes, formId, offerId, place, sourceUrl, fo
     }
   }
 
-  // A follow-up with nowhere to write it isn't worth asking
+  // A question with nowhere to write its answer isn't worth asking. (A
+  // blank on the form that nothing fills is caught by the review's "missing".)
   const placedKeys = new Set(spec.placements.map((p) => (p.tick ? p.tick.key : p.key)));
-  const dropped = spec.questions.filter((q) => q.askIf && !placedKeys.has(q.key)).map((q) => q.key);
+  const usedInComputed = Object.values(spec.computed || {}).join(" ");
+  const dropped = spec.questions.filter((q) => !placedKeys.has(q.key) && !usedInComputed.includes(q.key)).map((q) => q.key);
   if (dropped.length) {
     spec.questions = spec.questions.filter((q) => !dropped.includes(q.key));
     issues = await checkSpec(spec, pages, sample);
-    log(`Dropped follow-up questions with no blank on the form: ${dropped.join(", ")}`);
+    log(`Dropped questions with no blank on the form: ${dropped.join(", ")}`);
   }
 
   const errors = issues.filter((i) => i.level === "error");
-  const live = !scanned && errors.length === 0 && last.verdict === "pass" && last.confidence >= MIN_CONFIDENCE;
+  const missing = last.missing || [];
+  const live = !scanned && errors.length === 0 && !missing.length && last.verdict === "pass" && last.confidence >= MIN_CONFIDENCE;
   const status = live ? "live" : "needs-review";
   const reasons = [
     ...(scanned ? ["The form looks scanned, so positions couldn't be measured"] : []),
     ...errors.map((e) => e.message),
+    ...missing.map((m) => `Not filled by any answer: ${m}`),
     ...(last.verdict !== "pass" ? [`Visual review: ${last.verdict}`] : []),
     ...(last.verdict === "pass" && last.confidence < MIN_CONFIDENCE ? [`Visual review confidence ${Math.round(last.confidence * 100)}%`] : []),
   ];

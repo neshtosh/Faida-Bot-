@@ -19,7 +19,12 @@ changed PDF can't be filled at the wrong positions.
 1. The user starts an application for an offer listed in `offerIds`
    (e.g. `ngcdf-bursary`).
 2. Faida asks which constituency; `scope.constituency` picks the form. If
-   there's none for that place, Faida falls back to its own summary.
+   none is stored for that place, Faida fetches that constituency's form from
+   its NG-CDF site and maps it while the user waits (about 2–3 minutes;
+   `src/forms/ondemand.js`), then messages them with the first question.
+   The map is stored, so the next person from there gets it straight away.
+   If nothing is published, the map is held for review, or the user replies
+   SKIP, Faida falls back to its own summary.
 3. The questions come from `questions` (English + Kiswahili; `askIf` skips
    follow-ups that don't apply).
 4. At the end, `src/forms/fill.js` writes each answer at its `placements`
@@ -76,6 +81,16 @@ model or prompts):
 ```bash
 node scripts/compare-form-specs.js forms/<id>/spec.json <other>/spec.json
 ```
+
+## Settings
+
+| Variable | Default | |
+|---|---|---|
+| `FAIDA_FORMS_ON_DEMAND` | on | `off` stops fetching forms during chats |
+| `FAIDA_FORM_MAPS_PER_DAY` | 10 | New forms mapped per day, at most (each costs one mapping run) |
+| `FAIDA_FORMS_MODEL` | `claude-sonnet-5-5` | Model for drafting and reviewing maps |
+
+A constituency with no published form isn't looked up again for 24 hours.
 
 ## Spec reference
 

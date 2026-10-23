@@ -86,4 +86,10 @@ function formPlaces(offerId) {
     .filter(Boolean);
 }
 
-module.exports = { loadForms, getForm, findForm, offerHasOfficialForms, formPlaces, isExpired, FORMS_DIR };
+/** Forgets the loaded forms so a newly mapped one is picked up. */
+function reloadForms() {
+  cache = null;
+  return loadForms();
+}
+
+module.exports = { loadForms, reloadForms, getForm, findForm, offerHasOfficialForms, formPlaces, isExpired, normalizePlace, FORMS_DIR };

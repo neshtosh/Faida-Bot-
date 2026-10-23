@@ -7,6 +7,8 @@ process.env.NODE_ENV = "test";
 // Tests choose the flow themselves; dotenv won't override a key that's already set
 process.env.FAIDA_AGENT = "off";
 
+const fs = require("fs");
+
 const { matchBenefits, scoreQueryKeywords } = require("../lib/eligibility");
 const { isProfileComplete } = require("../lib/profile");
 const { getBenefits } = require("../lib/benefits-store");
@@ -569,6 +571,99 @@ async function runFlowTests() {
     expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
   });
 
+  // ── Forms on demand: an unseen constituency's form is fetched and mapped ──
+  // The fetch-and-map step is stubbed: "mapping" copies the Kapseret form in
+  // as Testplace's, so no network or API is used.
+  const ondemand = require("../forms/ondemand");
+  const { resumeAfterFormFetch } = require("./handler");
+  const { reloadForms, FORMS_DIR } = require("../forms/registry");
+  const path = require("path");
+  const TEST_FORM_DIR = path.join(FORMS_DIR, "ngcdf-testplace-secondary");
+  function stubMappedTestplace() {
+    fs.mkdirSync(TEST_FORM_DIR, { recursive: true });
+    fs.copyFileSync(path.join(FORMS_DIR, "ngcdf-kapseret-secondary", "template.pdf"), path.join(TEST_FORM_DIR, "template.pdf"));
+    const spec = JSON.parse(fs.readFileSync(path.join(FORMS_DIR, "ngcdf-kapseret-secondary", "spec.json"), "utf8"));
+    fs.writeFileSync(path.join(TEST_FORM_DIR, "spec.json"), JSON.stringify({ ...spec, id: "ngcdf-testplace-secondary", title: "NG-CDF Testplace Bursary Form", scope: { constituency: "Testplace" } }));
+  }
+  async function waitForFetch(id, place, runner) {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    let resumed = null;
+    let done;
+    const finished = new Promise((r) => (done = r));
+    ondemand._setRunnerForTests(async () => { await gate; return runner(); });
+    ondemand.setFormReadyNotifier(async ({ userId }) => {
+      resumed = resumeAfterFormFetch(userId, await getOrCreate(userId));
+      done();
+    });
+    await onboard(id, ["27", "2", "Homa Bay", "2", "2", "6"]);
+    const sess = await getOrCreate(id);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ngcdf-bursary"), score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const first = replyText(await handleMessage(id, place, await getOrCreate(id)));
+    return { first, release, finished, resumed: () => resumed };
+  }
+  function cleanupOnDemand() {
+    ondemand._setRunnerForTests(null);
+    ondemand.setFormReadyNotifier(null);
+    fs.rmSync(TEST_FORM_DIR, { recursive: true, force: true });
+    reloadForms();
+  }
+
+  await test("Forms on demand: an unseen constituency's form is fetched, then the questions start", async () => {
+    const id = "test-ondemand-live";
+    try {
+      const run = await waitForFetch(id, "Testplace", () => {
+        stubMappedTestplace();
+        return { status: "live", formId: "ngcdf-testplace-secondary" };
+      });
+      expect(run.first).toContain("official bursary form");
+      expect((await getOrCreate(id)).application.templateId).toBe("fetching:ngcdf-bursary");
+      // Messages while it's fetching get a holding reply, not a question
+      expect(replyText(await handleMessage(id, "are you there", await getOrCreate(id)))).toContain("Still getting Testplace's form");
+      run.release();
+      await run.finished;
+      expect(run.resumed()).toContain("I have the official *NG-CDF Testplace Bursary Form*");
+      const app = (await getOrCreate(id)).application;
+      expect(app.templateId).toBe("official:ngcdf-testplace-secondary");
+      expect(app.currentFieldIndex).toBe(1);
+      expect(app.answers.constituency).toBe("Testplace");
+    } finally {
+      cleanupOnDemand();
+    }
+  });
+
+  await test("Forms on demand: nothing published falls back to Faida's summary", async () => {
+    const id = "test-ondemand-missing";
+    try {
+      const run = await waitForFetch(id, "Nowhereville", () => ({ status: "not-found" }));
+      run.release();
+      await run.finished;
+      expect(run.resumed()).toContain("don't have Nowhereville's own form");
+      expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
+      // A miss is remembered, so the next person isn't made to wait for it again
+      expect(ondemand.canFetch("Nowhereville")).toBe(false);
+    } finally {
+      cleanupOnDemand();
+    }
+  });
+
+  await test("Forms on demand: SKIP while waiting carries on without the form", async () => {
+    const id = "test-ondemand-skip";
+    try {
+      const run = await waitForFetch(id, "Slowplace", () => ({ status: "not-found" }));
+      const reply = replyText(await handleMessage(id, "skip", await getOrCreate(id)));
+      expect(reply).toContain("don't have Slowplace's own form");
+      expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
+      run.release();
+      await run.finished;
+      expect(run.resumed()).toBe(null); // already moved on: no second message
+    } finally {
+      cleanupOnDemand();
+    }
+  });
+
   await test("Answering 'Form 3' inside a form isn't taken as the FORM command", async () => {
     const id = "test-form-word";
     await fillBursary(id, "Kabondo Kasipul").then((r) => r.document && require("fs").unlinkSync(r.document.path));
@@ -948,7 +1043,6 @@ async function runFlowTests() {
   });
 
   // ── Automatic form mapping: measuring and checking (no API calls) ──
-  const fs = require("fs");
   const { analyseForm } = require("../forms/geometry");
   const { checkSpec, nudgeOffLabels } = require("../forms/checks");
   const { resolvePlacement } = require("../forms/mapper");
@@ -998,7 +1092,7 @@ async function runFlowTests() {
     expect(siteSlugs("").length).toBe(0);
   });
 
-  await test("Form mapping: unknown keys and unplaced questions block publishing", async () => {
+  await test("Form mapping: unknown keys block publishing; unplaced questions are reported", async () => {
     const form = JSON.parse(JSON.stringify(getForm("ngcdf-kapseret-secondary")));
     const pages = await analyseForm(fs.readFileSync(form.templatePath));
     form.placements = form.placements.filter((x) => x.key !== "studentName");

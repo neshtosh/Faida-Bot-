@@ -6,7 +6,8 @@
  *
  *   unknown-key     a placement writes an answer no question asks for
  *   bad-option      a tick is for an option the question doesn't offer
- *   unplaced        a required question is never written on the form
+ *   unplaced        a question is asked but never written on the form (warning;
+ *                   the mapper drops it rather than ask for nothing)
  *   off-page        an answer runs off the page
  *   overlaps-text   an answer would be written over printed text
  *   shared-slot     two different answers land in the same blank
@@ -31,7 +32,10 @@ async function measurer() {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   return (p, value) => {
-    if (p.tick) return { x0: p.x, x1: p.x + TICK_W, y0: p.y, y1: p.y + TICK_H, size: 11 };
+    if (p.tick) {
+      const k = (p.size || 11) / 11;
+      return { x0: p.x, x1: p.x + TICK_W * k, y0: p.y, y1: p.y + TICK_H * k, size: p.size || 11 };
+    }
     const raw = formatValue(value ?? p.default, p.format).replace(/[^\x20-\x7E -ÿ]/g, "");
     if (!raw) return null;
     const { text, size } = fitText(font, raw, p.size || DEFAULT_SIZE, p.maxWidth || 200);
@@ -61,9 +65,8 @@ async function checkSpec(spec, pages, sample) {
   });
 
   for (const q of spec.questions) {
-    if (q.optional) continue;
     const placed = spec.placements.some((p) => (p.tick ? p.tick.key : p.key) === q.key);
-    if (!placed) add("error", "unplaced", null, `Required question "${q.key}" isn't written anywhere on the form`);
+    if (!placed) add("warn", "unplaced", null, `Question "${q.key}" isn't written anywhere on the form`);
   }
 
   const slotUse = new Map();

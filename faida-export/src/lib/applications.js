@@ -842,6 +842,7 @@ function describe(templateId, fields, official = null) {
  * - "official:<formId>": the issuing body's own form (src/forms)
  * - "place:<benefitId>": asking which constituency's form applies
  * - "place-fallback:<benefitId>": no official form for that place yet
+ * - "fetching:<benefitId>": that place's form is being fetched (src/forms/ondemand.js)
  * - a built-in template id, or nothing for the benefit's default
  */
 function getFormForBenefit(benefitId, templateId) {
@@ -855,7 +856,8 @@ function getFormForBenefit(benefitId, templateId) {
   if (templateId && templateId.startsWith("place-fallback:")) {
     return describe(templateId, [PLACE_FIELD, ...defaultFields]);
   }
-  if (templateId && templateId.startsWith("place:")) {
+  if (templateId && (templateId.startsWith("place:") || templateId.startsWith("fetching:"))) {
+    // "fetching:" = the place's official form is being fetched and mapped
     // Size the estimate as if the default form follows
     const form = describe(templateId, [PLACE_FIELD]);
     return { ...form, fieldCount: defaultFields.length + 1, estimatedMinutes: Math.max(2, Math.round((defaultFields.length + 1) * 0.4)) };

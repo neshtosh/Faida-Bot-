@@ -75,7 +75,7 @@ async function fillForm(spec, answers, { refCode = "", bytesOnly = false } = {})
 
     if (p.tick) {
       if (values[p.tick.key] === p.tick.equals) {
-        page.drawText("X", { x: p.x, y: p.y, size: 11, font: bold, color: INK });
+        page.drawText("X", { x: p.x, y: p.y, size: p.size || 11, font: bold, color: INK });
         filled++;
       }
       continue;
