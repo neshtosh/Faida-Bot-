@@ -234,9 +234,9 @@ const MESSAGES_EN = {
 
   formError: () => `Something went wrong with the form assistant. Type *MENU* to continue.`,
 
-  rateLimited: () =>
-    `⏳ You're sending messages very quickly!\n\n` +
-    `Please wait a moment before sending more. Faida is here to help — take your time. 😊`,
+  rateLimited: (minutes = 1, inApplication = false) =>
+    `⏳ That's a lot of messages in a short time. Please wait about ${minutes} minute${minutes === 1 ? "" : "s"}, then carry on.` +
+    (inApplication ? `\n\nYour answers so far are saved. Just send your answer again.` : ""),
 
   voiceMessage: () =>
     `🎤 I received your voice message, but I can only read typed text right now.\n\n` +
@@ -397,10 +397,40 @@ const MESSAGES_EN = {
 
   applyCompleteNextStepsMobile: (dialCode, website) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
-    `📱 *Next Step: Apply on your phone:*\n\n` +
-    `Dial *${dialCode}* on your phone, OR\n` +
-    `Visit: ${website}\n\n` +
+    `📱 *Next step: apply on your phone*\n\n` +
+    `Dial ${dialCode}, or visit ${website}\n\n` +
     `Your answers above are ready to enter.`,
+
+  applyCompleteNextStepsOnline: (website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🌐 *Next step: apply online*\n\n` +
+    `Go to ${website} and enter the answers above.\n` +
+    `Have the documents listed ready to upload.`,
+
+  applyOfficialFormFound: (title, count, outdated = null) =>
+    outdated
+      ? `📄 I have the official *${title}*, but it's the ${outdated} form, so the office may have a newer one. ` +
+        `I'll still fill it in, so your answers are ready to copy onto the new form if needed (${count} questions; type SKIP for any you don't know).`
+      : `📄 Good news: I have the official *${title}*. I'll fill it in as we go (${count} questions; type SKIP for any you don't know).`,
+
+  applyOfficialFormMissing: (place) =>
+    `I don't have ${place}'s own form yet, so I'll prepare your answers for you to copy onto the form from the office.`,
+
+  applyOfficialFormReady: ({ title, refCode, leaveBlank, documents, returnTo, outdated = null }) =>
+    `✅ *Your form is ready.* It's the official ${title}, filled in with your answers (attached).\n\n` +
+    (outdated
+      ? `⚠️ This is the ${outdated} form. Ask the office if it's still accepted. If they've issued a new one, copy your answers across from this.\n\n`
+      : "") +
+    `*Before you hand it in:*\n` +
+    `1. Print it and check every answer.\n` +
+    leaveBlank.map((x, i) => `${i + 2}. ${x}`).join("\n") +
+    `\n\n*Attach:*\n` +
+    documents.map((x) => `• ${x}`).join("\n") +
+    (returnTo ? `\n\nThen take it to the *${returnTo}* before the deadline.` : "") +
+    `\n\nYour Faida reference: *${refCode}*`,
+
+  officialFormFailed: () =>
+    `Sorry, I couldn't attach the filled form just now. Please start this application again in a little while.`,
 
   applyCompleteFooter: () =>
     `━━━━━━━━━━━━━━━━━━━━\n\n` +
@@ -612,9 +642,9 @@ const MESSAGES_SW = {
     `Tumepata *${count}* tangazo${count === 1 ? "" : " la"} kutoka vyanzo rasmi.\n\n` +
     `Andika *OPPORTUNITIES* kuona · *CHAT* kuuliza · *MENU* kwa zaidi.`,
 
-  rateLimited: () =>
-    `⏳ Unatumia ujumbe kwa haraka sana!\n\n` +
-    `Tafadhali subiri kidogo kabla ya kutuma zaidi. Faida iko hapa kukusaidia. 😊`,
+  rateLimited: (minutes = 1, inApplication = false) =>
+    `⏳ Ujumbe mwingi kwa muda mfupi. Tafadhali subiri kama dakika ${minutes}, kisha uendelee.` +
+    (inApplication ? `\n\nMajibu yako mpaka sasa yamehifadhiwa. Tuma jibu lako tena tu.` : ""),
 
   voiceMessage: () =>
     `🎤 Nimepokea ujumbe wako wa sauti, lakini kwa sasa naelewa maandishi tu.\n\n` +
@@ -766,10 +796,40 @@ const MESSAGES_SW = {
 
   applyCompleteNextStepsMobile: (dialCode, website) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
-    `📱 *Hatua inayofuata: Omba kwenye simu yako:*\n\n` +
-    `Piga *${dialCode}* kwenye simu yako, AU\n` +
-    `Tembelea: ${website}\n\n` +
+    `📱 *Hatua inayofuata: omba kwenye simu yako*\n\n` +
+    `Piga ${dialCode}, au tembelea ${website}\n\n` +
     `Majibu yako hapo juu yako tayari kuingiza.`,
+
+  applyCompleteNextStepsOnline: (website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🌐 *Hatua inayofuata: omba mtandaoni*\n\n` +
+    `Nenda ${website} na uingize majibu yako hapo juu.\n` +
+    `Kuwa na nyaraka zilizoorodheshwa tayari kupakia.`,
+
+  applyOfficialFormFound: (title, count, outdated = null) =>
+    outdated
+      ? `📄 Nina fomu rasmi ya *${title}*, lakini ni ya ${outdated}, kwa hivyo huenda ofisi ina mpya. ` +
+        `Nitaijaza hata hivyo, ili majibu yako yawe tayari kunakiliwa kwenye fomu mpya ikihitajika (maswali ${count}; andika SKIP kwa usiyoyajua).`
+      : `📄 Habari njema: nina fomu rasmi ya *${title}*. Nitaijaza tunapoendelea (maswali ${count}; andika SKIP kwa usiyoyajua).`,
+
+  applyOfficialFormMissing: (place) =>
+    `Bado sina fomu ya ${place}, kwa hivyo nitaandaa majibu yako ili uyanakili kwenye fomu ya ofisini.`,
+
+  applyOfficialFormReady: ({ title, refCode, leaveBlank, documents, returnTo, outdated = null }) =>
+    `✅ *Fomu yako iko tayari.* Ni fomu rasmi ya ${title}, imejazwa na majibu yako (imeambatishwa).\n\n` +
+    (outdated
+      ? `⚠️ Hii ni fomu ya ${outdated}. Uliza ofisi kama bado inakubaliwa. Kama wametoa mpya, nakili majibu yako kutoka hii.\n\n`
+      : "") +
+    `*Kabla ya kuiwasilisha:*\n` +
+    `1. Ichapishe na uhakiki kila jibu.\n` +
+    leaveBlank.map((x, i) => `${i + 2}. ${x}`).join("\n") +
+    `\n\n*Ambatisha:*\n` +
+    documents.map((x) => `• ${x}`).join("\n") +
+    (returnTo ? `\n\nKisha ipeleke *${returnTo}* kabla ya tarehe ya mwisho.` : "") +
+    `\n\nNamba yako ya Faida: *${refCode}*`,
+
+  officialFormFailed: () =>
+    `Samahani, sikuweza kuambatisha fomu iliyojazwa sasa hivi. Tafadhali anza ombi hili tena baada ya muda mfupi.`,
 
   applyCompleteFooter: () =>
     `━━━━━━━━━━━━━━━━━━━━\n\n` +

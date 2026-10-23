@@ -86,6 +86,14 @@ function findNearestOffice(benefitId, county, locationText) {
 }
 
 /**
+ * Returns the office for this specific benefit, or null when it has none
+ * (online or phone-only offers shouldn't send people to a generic office).
+ */
+function getBenefitOffice(benefitId) {
+  return BENEFIT_OFFICES[benefitId] || null;
+}
+
+/**
  * Normalizes county name for lookup.
  */
 function normalizeCounty(county) {
@@ -130,4 +138,4 @@ function formatOfficeMessage(result, benefitName, lang) {
   );
 }
 
-module.exports = { findNearestOffice, formatOfficeMessage, normalizeCounty };
+module.exports = { findNearestOffice, formatOfficeMessage, normalizeCounty, getBenefitOffice };

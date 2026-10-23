@@ -4,6 +4,8 @@
  */
 
 process.env.NODE_ENV = "test";
+// Tests choose the flow themselves; dotenv won't override a key that's already set
+process.env.FAIDA_AGENT = "off";
 
 const { matchBenefits, scoreQueryKeywords } = require("../lib/eligibility");
 const { isProfileComplete } = require("../lib/profile");
@@ -337,11 +339,11 @@ async function runFlowTests() {
     const oppUser = "test-opportunities-001";
     createSession(oppUser);
     const sess = await getOrCreate(oppUser);
-    const reply = replyText(await handleMessage(oppUser, "OPPORTUNITIES", sess));
+    const reply = replyText(await handleMessage(oppUser, "OPPORTUNITIES", sess)).toLowerCase();
     expect(
       reply.includes("verified") ||
         reply.includes("vilivyothibitishwa") ||
-        reply.includes("No new opportunities") ||
+        reply.includes("no new opportunities") ||
         reply.includes("admin-approved") ||
         reply.includes("zilizoidhinishwa")
     ).toBe(true);
@@ -455,6 +457,123 @@ async function runFlowTests() {
     expect(sess.profile.county).toBe("Nakuru");
     expect(sess.profile.categoriesWanted.join(",")).toBe("employment");
     expect(sess.step).toBe("results");
+  });
+
+  // ── From the 23 Oct application transcript ──────────────────────────
+
+  const { getFormForBenefit, validateField } = require("../lib/applications");
+  async function fillApplication(id, benefitId, stopAfter = Infinity) {
+    const sess = await onboard(id, ["27", "1", "Kiambu", "2", "2", "6"]);
+    const benefit = getBenefits().find((b) => b.id === benefitId);
+    sess.lastMatches = [{ benefit, score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const tries = ["Ian Mwaniki", "12345678", "0712345678", "a@b.co", "Faida", "skip", "A012345678Z",
+      "1", "2", "18", "150000", "Helping small businesses find funding", "3", "yes"];
+    let last = "";
+    for (let i = 0; i < 40 && (await getOrCreate(id)).step === "application" && i < stopAfter; i++) {
+      const s = await getOrCreate(id);
+      const field = getFormForBenefit(s.application.benefitId).fields[s.application.currentFieldIndex];
+      const answer = [field.placeholder, ...tries].find((v) => v && validateField(field, String(v), "en").valid) || "1";
+      last = replyText(await handleMessage(id, String(answer), s));
+    }
+    return last;
+  }
+
+  await test("Filling a long form at normal speed is not rate-limited", async () => {
+    const id = "test-rate-form";
+    const last = await fillApplication(id, "developpp-ventures");
+    expect(last.includes("a lot of messages")).toBe(false);
+    expect((await getOrCreate(id)).step).toBe("results");
+  });
+
+  await test("Blocked messages don't count toward the limit", async () => {
+    const id = "test-rate-window";
+    const sess = createSession(id);
+    const now = Date.now();
+    sess.messageTimestamps = Array.from({ length: 60 }, (_, i) => now - 290_000 + i); // full window
+    const blocked = replyText(await handleMessage(id, "MENU", await getOrCreate(id)));
+    expect(blocked).toContain("a lot of messages");
+    expect((await getOrCreate(id)).messageTimestamps.length).toBe(60); // not 61
+  });
+
+  await test("A greeting mid-application offers to continue it", async () => {
+    const id = "test-resume-greeting";
+    await fillApplication(id, "developpp-ventures", 4);
+    expect((await getOrCreate(id)).step).toBe("application");
+    const reply = replyText(await handleMessage(id, "Hi", await getOrCreate(id)));
+    expect(reply).toContain("Continue where you left off");
+  });
+
+  await test("Online-only grants end with 'apply online', not a broken USSD line", async () => {
+    const id = "test-complete-online";
+    const last = await fillApplication(id, "developpp-ventures");
+    expect(last).toContain("apply online");
+    expect(last).toContain("DOCUMENTS YOU'LL NEED");
+    expect(last.includes("USSD")).toBe(false);
+  });
+
+  // ── Official paper forms ────────────────────────────────────────────
+
+  const BURSARY_ANSWERS = {
+    constituency: "Kabondo Kasipul", studentName: "Test Student", gender: "female", dateOfBirth: "14/3/2009",
+    schoolName: "Test High School", admissionNumber: "4521", yearOfStudy: "Form 3", schoolCategory: "county",
+    totalFees: "45,000", feesPaid: "15k", subCounty: "Kabondo Kasipul", ward: "Kojwach", parentName: "Test Parent",
+    parentId: "23456789", parentPhone: "0712345678", fatherAlive: "late", disability: "no", poorHousehold: "ndio",
+    paidBy: "mama", prevNgcdf: "no",
+  };
+  async function fillBursary(id, place) {
+    const sess = await onboard(id, ["27", "2", "Homa Bay", "2", "2", "6"]);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ngcdf-bursary"), score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    let result;
+    for (let i = 0; i < 60 && (await getOrCreate(id)).step === "application"; i++) {
+      const app = (await getOrCreate(id)).application;
+      const field = getFormForBenefit(app.benefitId, app.templateId).fields[app.currentFieldIndex];
+      const byType = { choice: "1", money: "10000", number: "2", phone: "0712345678", kenyanId: "23456789", date: "01/01/2010" };
+      const answer = field.key === "constituency"
+        ? place
+        : BURSARY_ANSWERS[field.key] ?? (field.optional ? "skip" : byType[field.type] || "Test answer");
+      result = await handleMessage(id, answer, await getOrCreate(id));
+    }
+    return result;
+  }
+
+  await test("Official form: the constituency picks the form and the filled PDF is attached", async () => {
+    const result = await fillBursary("test-official-form", "Kabondo Kasipul");
+    expect(result.reply).toContain("Your form is ready");
+    expect(result.reply).toContain("chief");
+    // This form is for FY 2024/2025, so the user is told to check it's still accepted
+    expect(result.reply).toContain("FY 2024/2025 form");
+    expect(result.document.fileName).toContain("ngcdf-kabondo-kasipul-secondary");
+    expect(require("fs").existsSync(result.document.path)).toBe(true);
+    require("fs").unlinkSync(result.document.path);
+  });
+
+  await test("Official form: a second constituency's form (Kapseret) fills too", async () => {
+    const result = await fillBursary("test-official-kapseret", "Kapseret");
+    expect(result.document.fileName).toContain("ngcdf-kapseret-secondary");
+    expect(result.reply).toContain("Kapseret");
+    require("fs").unlinkSync(result.document.path);
+  });
+
+  await test("Official form: an unmapped constituency falls back to Faida's summary", async () => {
+    const id = "test-official-fallback";
+    await onboard(id, ["27", "2", "Homa Bay", "2", "2", "6"]);
+    const sess = await getOrCreate(id);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ngcdf-bursary"), score: 0, reasons: [] }];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const reply = replyText(await handleMessage(id, "Westlands", await getOrCreate(id)));
+    expect(reply).toContain("don't have Westlands's own form");
+    expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
+  });
+
+  await test("Answering 'Form 3' inside a form isn't taken as the FORM command", async () => {
+    const id = "test-form-word";
+    await fillBursary(id, "Kabondo Kasipul").then((r) => r.document && require("fs").unlinkSync(r.document.path));
+    // fillBursary answers "Form 3" for the year of study; reaching the end proves it was accepted
+    expect((await getOrCreate(id)).step).toBe("results");
   });
 
   // ── Claude agent (phase 1) — scripted fake client, no API calls ─────

@@ -15,13 +15,17 @@ const {
 } = require("../lib/session");
 const { CONSENT_VERSION } = require("../lib/privacy");
 const { getMessages } = require("../lib/messages");
-const { findNearestOffice, formatOfficeMessage } = require("../lib/offices");
+const { findNearestOffice, formatOfficeMessage, getBenefitOffice } = require("../lib/offices");
 const { logEligibilityMatches, logEvent, logError } = require("../lib/logger");
 const {
   getFormForBenefit,
   getFieldLabel,
   validateField,
+  resolvePlaceTemplate,
+  shouldAsk,
 } = require("../lib/applications");
+const { getForm, isExpired } = require("../forms/registry");
+const { fillForm } = require("../forms/fill");
 const {
   generateReferenceCode,
   formatApplicationDocument,
@@ -56,7 +60,11 @@ const {
   parseCategories,
 } = require("../lib/profile");
 
-const RATE_LIMIT_MAX = 20;
+// Flood guard for every message (form answers and list picks are free, and a
+// 14-question form is ~20 messages in 5 minutes), and a tighter cap on
+// Claude turns, which cost money
+const RATE_LIMIT_MAX = 60;
+const AGENT_RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 
 const CATEGORY_MAP = {
@@ -141,7 +149,7 @@ async function handleMessage(userId, text, session, meta = {}) {
   const rateCheck = checkRateLimit(session);
   updateSession(userId, rateCheck.updates);
   if (rateCheck.limited) {
-    return { reply: msgs().rateLimited() };
+    return { reply: msgs().rateLimited(rateCheck.waitMinutes, session.step === "application") };
   }
   meta = { ...meta, rateChecked: true };
 
@@ -253,7 +261,9 @@ async function handleMessage(userId, text, session, meta = {}) {
   }
 
   // ── FORM <url> — fetch verified page and start guided fill ──
-  if (FORM_TRIGGERS.some((t) => input === t || input.startsWith(`${t} `))) {
+  // Not while a form is being filled: "Form 3" is an answer there, not a command
+  const fillingForm = DETERMINISTIC_STEPS.has(session.step);
+  if (!fillingForm && FORM_TRIGGERS.some((t) => input === t || input.startsWith(`${t} `))) {
     const url = extractUrlFromText(rawText);
     if (!url) {
       return {
@@ -279,6 +289,7 @@ async function handleMessage(userId, text, session, meta = {}) {
 
   // ── Profile incomplete: guide user to questionnaire first ──
   if (
+    !fillingForm &&
     !isProfileComplete(session) &&
     !isInQuestionnaire(session.step) &&
     !isStructuredCommand(input) &&
@@ -357,7 +368,7 @@ async function handleMessage(userId, text, session, meta = {}) {
     }
   }
 
-  const { reply, updates, routeToAi } = processMessage(text, session, meta);
+  const { reply, updates, routeToAi, officialForm } = processMessage(text, session, meta);
 
   if (routeToAi && isProfileComplete(session) && aiOn()) {
     return handleNaturalAiChat(userId, { ...session, ...updates }, rawText);
@@ -405,8 +416,9 @@ async function handleMessage(userId, text, session, meta = {}) {
     if (prevActive && !nextActive && nextCompleted > prevCompleted) {
       const newest = (updates.application.completedApps || []).slice(prevCompleted)[0];
       if (newest) {
-        const form = getFormForBenefit(newest.benefitId);
+        const form = getFormForBenefit(newest.benefitId, newest.templateId);
         const isMobileOnly = ["hustler-fund-personal", "sha-registration"].includes(newest.benefitId);
+        const mode = isMobileOnly ? "mobile" : getBenefitOffice(newest.benefitId) ? "office" : "online";
         persistCompletedApplication({
           userId,
           benefitId: newest.benefitId,
@@ -415,10 +427,26 @@ async function handleMessage(userId, text, session, meta = {}) {
           startedAt: prev.application?.startedAt || newest.completedAt,
           answers: newest.answers || {},
           templateFields: form.fields,
-          submissionMode: isMobileOnly ? "mobile" : "office",
+          submissionMode: mode,
           profileSnapshot: prev.profile || {},
         }).catch(() => {});
       }
+    }
+  }
+
+  // An official form was completed: send the issuing body's own PDF, filled in
+  if (officialForm) {
+    try {
+      const out = await fillForm(getForm(officialForm.formId), officialForm.answers, {
+        refCode: officialForm.refCode,
+      });
+      return {
+        reply,
+        document: { path: out.path, mimetype: "application/pdf", fileName: out.fileName },
+      };
+    } catch (err) {
+      logError(err, { userId, event: "official_form_fill", formId: officialForm.formId });
+      return { reply: `${reply}\n\n${getMessages(session.language).officialFormFailed()}` };
     }
   }
   return { reply };
@@ -513,6 +541,12 @@ function aiOn() {
  * flows (starting the guided application).
  */
 async function handleAgentTurn(userId, session, rawText, { note } = {}) {
+  const agentCheck = checkRateLimit(session, "agentTimestamps", AGENT_RATE_LIMIT_MAX);
+  if (agentCheck.limited) {
+    return { reply: getMessages(session.language).rateLimited(agentCheck.waitMinutes) };
+  }
+  updateSession(userId, agentCheck.updates);
+
   let result;
   try {
     result = await runAgentTurn(session, rawText, {
@@ -862,7 +896,7 @@ function processMessage(text, session, meta = {}) {
 
   if (rateCheck.limited) {
     const msgs = getMessages(session.language);
-    return { reply: msgs.rateLimited(), updates: rateCheck.updates };
+    return { reply: msgs.rateLimited(rateCheck.waitMinutes, session.step === "application"), updates: rateCheck.updates };
   }
 
   const baseUpdates = rateCheck.updates;
@@ -942,6 +976,15 @@ function processMessage(text, session, meta = {}) {
   }
 
   if (GREETING_TRIGGERS.includes(input)) {
+    // Half-filled application: offer to carry on rather than dropping it silently
+    const openApp = workingSession.application;
+    const openBenefit = getActiveBenefit(workingSession);
+    if (openBenefit && Object.keys(openApp?.answers || {}).length > 0) {
+      return {
+        reply: msgs().applyResumeBenefit(openBenefit.name, Object.keys(openApp.answers).length),
+        updates: { ...baseUpdates, step: "application_resume_prompt" },
+      };
+    }
     if (isProfileComplete(workingSession)) {
       return {
         reply: msgs().welcomeBack(),
@@ -1375,16 +1418,19 @@ function handleCategoryBrowse(session, category, baseUpdates) {
 /**
  * Checks if the user exceeded the message rate limit.
  */
-function checkRateLimit(session) {
+/**
+ * Sliding-window limiter. Blocked messages aren't counted, so the window
+ * clears on its own instead of every retry extending it.
+ */
+function checkRateLimit(session, key = "messageTimestamps", max = RATE_LIMIT_MAX) {
   const now = Date.now();
-  const timestamps = (session.messageTimestamps || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
-  timestamps.push(now);
-
-  if (timestamps.length > RATE_LIMIT_MAX) {
-    return { limited: true, updates: { messageTimestamps: timestamps } };
+  const timestamps = (session[key] || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (timestamps.length >= max) {
+    const waitMs = RATE_LIMIT_WINDOW_MS - (now - timestamps[0]);
+    return { limited: true, waitMinutes: Math.max(1, Math.ceil(waitMs / 60000)), updates: { [key]: timestamps } };
   }
-
-  return { limited: false, updates: { messageTimestamps: timestamps } };
+  timestamps.push(now);
+  return { limited: false, updates: { [key]: timestamps } };
 }
 
 /**
@@ -1534,7 +1580,7 @@ function startApplication(session, benefit, matchIndex, baseUpdates, forceResume
     // Continue existing
     application = {
       ...existing,
-      templateId: form.templateId,
+      templateId: existing.templateId || form.templateId,
       startedAt: existing.startedAt || Date.now(),
       completedApps: existing.completedApps || [],
     };
@@ -1550,7 +1596,8 @@ function startApplication(session, benefit, matchIndex, baseUpdates, forceResume
     };
   }
 
-  const intro = msgs.applyNowIntro(benefit.name, form.estimatedMinutes, form.fieldCount);
+  const appForm = getFormForBenefit(benefit.id, application.templateId);
+  const intro = msgs.applyNowIntro(benefit.name, appForm.estimatedMinutes, appForm.fieldCount);
   const firstQ = buildCurrentFieldQuestion({ ...session, application });
   return {
     reply: intro + "\n\n" + firstQ,
@@ -1582,7 +1629,7 @@ function backApplicationField(session, baseUpdates) {
   const app = session.application;
   if (!app) return toResults(session, baseUpdates);
 
-  const form = getFormForBenefit(app.benefitId || "any-id");
+  const form = getFormForBenefit(app.benefitId || "any-id", app.templateId);
   const prevIdx = Math.max(0, app.currentFieldIndex - 1);
 
   // Delete the answer for the current field (so BACK re-enters it)
@@ -1609,7 +1656,7 @@ function buildCurrentFieldQuestion(session) {
   const msgs = getMessages(session.language);
   const app = session.application;
   if (!app) return "";
-  const form = getFormForBenefit(app.benefitId || "any-id");
+  const form = getFormForBenefit(app.benefitId || "any-id", app.templateId);
   const field = form.fields[app.currentFieldIndex];
   if (!field) return msgs.applyCompleteHeader("Unknown", "FAIDA-NONE");
   const label = getFieldLabel(field, session.language || "en");
@@ -1617,7 +1664,7 @@ function buildCurrentFieldQuestion(session) {
     label,
     field.placeholder,
     app.currentFieldIndex + 1,
-    form.fields.length
+    form.fieldCount
   );
 }
 
@@ -1627,8 +1674,8 @@ function handleApplicationInput(session, rawText, baseUpdates) {
   const lang = session.language || "en";
   if (!app || !app.benefitId) return toResults(session, baseUpdates);
 
-  const form = getFormForBenefit(app.benefitId);
-  const fields = form.fields;
+  let form = getFormForBenefit(app.benefitId, app.templateId);
+  let fields = form.fields;
   const field = fields[app.currentFieldIndex];
   if (!field) {
     // Complete application
@@ -1650,36 +1697,51 @@ function handleApplicationInput(session, rawText, baseUpdates) {
     newAnswers[field.key] = validation.value;
   }
 
-  // Advance field
-  let nextIdx = app.currentFieldIndex + 1;
+  // The place answer decides which official form (if any) the rest follows
+  let templateId = app.templateId;
+  let formNote = "";
+  if (field.key === "constituency" && app.currentFieldIndex === 0 && /^(place|official)/.test(templateId || "")) {
+    templateId = resolvePlaceTemplate(app.benefitId, newAnswers.constituency);
+    form = getFormForBenefit(app.benefitId, templateId);
+    fields = form.fields;
+    formNote = form.official
+      ? msgs.applyOfficialFormFound(form.official.title, fields.length - 1, outdatedYear(form.official)) + "\n\n"
+      : msgs.applyOfficialFormMissing(newAnswers.constituency) + "\n\n";
+  }
 
-  // Skip optional/skipped fields that have no answer but are last
-  while (nextIdx < fields.length) {
-    const f = fields[nextIdx];
-    // If it's not present and required, stop at it — we need to ask
-    break;
+  // Advance, skipping questions that don't apply to earlier answers
+  let nextIdx = app.currentFieldIndex + 1;
+  while (nextIdx < fields.length && fields[nextIdx].askIf && !shouldAsk(fields[nextIdx], newAnswers)) {
+    nextIdx++;
   }
 
   if (nextIdx >= fields.length) {
     // Done! Finish
-    const finalApp = { ...app, answers: newAnswers, currentFieldIndex: fields.length };
+    const finalApp = { ...app, templateId, answers: newAnswers, currentFieldIndex: fields.length };
     return completeApplication({ ...session, application: finalApp }, baseUpdates);
   }
 
   const advancedApp = {
     ...app,
+    templateId,
     answers: newAnswers,
     currentFieldIndex: nextIdx,
   };
 
   return {
-    reply: buildCurrentFieldQuestion({ ...session, application: advancedApp }),
+    reply: formNote + buildCurrentFieldQuestion({ ...session, application: advancedApp }),
     updates: {
       ...baseUpdates,
       step: "application",
       application: advancedApp,
     },
   };
+}
+
+/** "FY 2024/2025" for a form whose cycle has ended, else null. */
+function outdatedYear(spec) {
+  if (!isExpired(spec)) return null;
+  return spec.financialYear ? `FY ${spec.financialYear}` : "last year's cycle";
 }
 
 function completeApplication(session, baseUpdates) {
@@ -1703,13 +1765,19 @@ function completeApplication(session, baseUpdates) {
     };
   }
 
+  // How this offer is taken up: by phone (USSD/app), at its own office, or online
+  const isMobileOnly = ["hustler-fund-personal", "sha-registration"].includes(app.benefitId);
+  const office = isMobileOnly ? null : getBenefitOffice(app.benefitId);
+
   const refCode = generateReferenceCode(app.benefitId, benefit.id.slice(-2));
+  const officialSpec = getFormForBenefit(app.benefitId, app.templateId).official;
   const documentBody = formatApplicationDocument(
     benefit,
     app.answers,
     app.templateId || "loans-personal",
     lang,
-    refCode
+    refCode,
+    { inPerson: !!office }
   );
 
   // Record completion
@@ -1718,42 +1786,44 @@ function completeApplication(session, baseUpdates) {
     answers: { ...app.answers },
     completedAt: Date.now(),
     refCode,
+    templateId: app.templateId || null,
   }];
 
-  // Build next-step info (office or mobile)
-  let nextStepText = "";
-  const isMobileOnly = ["hustler-fund-personal", "sha-registration"].includes(app.benefitId);
-
+  // Next step: dial / app, the offer's own office, or its website
+  let nextStepText;
   if (isMobileOnly) {
     const dialMap = {
-      "hustler-fund-personal": { code: "254", site: "https://hustlerfund.go.ke" },
-      "sha-registration": { code: "147", site: "https://sha.go.ke" },
+      "hustler-fund-personal": { code: "*254#", site: "https://hustlerfund.go.ke" },
+      "sha-registration": { code: "*147#", site: "https://sha.go.ke" },
     };
-    const d = dialMap[app.benefitId] || { code: "?", site: benefit.link };
+    const d = dialMap[app.benefitId];
     nextStepText = msgs.applyCompleteNextStepsMobile(d.code, d.site);
+  } else if (office) {
+    nextStepText = msgs.applyCompleteNextStepsOffice(
+      office.name,
+      office.address || "",
+      office.phone || (lang === "sw" ? "Angalia mtandao" : "Check website"),
+      office.hours || (lang === "sw" ? "Jumatatu–Ijumaa, 8am–5pm" : "Mon–Fri, 8am–5pm")
+    );
   } else {
-    const county = session.profile?.county || app.answers.county || app.answers.preferredCounty;
-    const loc = findNearestOffice(app.benefitId, county, county);
-    if (loc && loc.name) {
-      nextStepText = msgs.applyCompleteNextStepsOffice(
-        loc.name,
-        loc.address || "",
-        loc.phone || (lang === "sw" ? "Angalia mtandao" : "Check website"),
-        loc.hours || (lang === "sw" ? "Jumatatu–Ijumaa, 8am–5pm" : "Mon–Fri, 8am–5pm")
-      );
-    } else {
-      nextStepText = msgs.applyCompleteNextStepsMobile(
-        "Dial *USSD* —",
-        benefit.link
-      );
-    }
+    nextStepText = msgs.applyCompleteNextStepsOnline(benefit.link);
   }
 
   const header = msgs.applyCompleteHeader(benefit.name, refCode);
   const docInfo = msgs.applyCompleteDocumentInfo();
   const footer = msgs.applyCompleteFooter();
 
-  const reply = header + docInfo + documentBody + "\n" + nextStepText + footer;
+  // Official form: send the body's own form, filled in, plus what's left to do
+  const reply = officialSpec
+    ? msgs.applyOfficialFormReady({
+        title: officialSpec.title,
+        refCode,
+        leaveBlank: officialSpec.leaveBlank.map((x) => x[lang] || x.en),
+        documents: officialSpec.documents.map((x) => x[lang] || x.en),
+        returnTo: officialSpec.returnTo?.[lang] || officialSpec.returnTo?.en || "",
+        outdated: outdatedYear(officialSpec),
+      })
+    : header + docInfo + documentBody + "\n" + nextStepText + footer;
 
   const resetApp = {
     benefitId: null,
@@ -1769,7 +1839,7 @@ function completeApplication(session, baseUpdates) {
     logEvent("application_complete", {
       benefitId: app.benefitId,
       refCode,
-      hasOffice: !isMobileOnly,
+      hasOffice: !!office,
     });
   } catch (_) {}
 
@@ -1780,6 +1850,7 @@ function completeApplication(session, baseUpdates) {
       step: "results",
       application: resetApp,
     },
+    ...(officialSpec ? { officialForm: { formId: officialSpec.id, answers: { ...app.answers }, refCode } } : {}),
   };
 }
 
