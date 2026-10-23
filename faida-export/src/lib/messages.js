@@ -12,35 +12,56 @@ function privacyContactLine(label) {
 }
 
 const PRIVACY_BODY_EN = () =>
-  `To match you to benefits, Faida asks for your age, gender, county, work status and whether you have a disability. ` +
-  `If you apply through Faida, we also ask for details like your ID and phone number.\n\n` +
-  `• We use this only to find benefits and prepare applications for you. We never sell it.\n` +
-  `• You're stored under a coded ID, not your phone number. Sensitive form details are encrypted.\n` +
-  `• If you use *CHAT*, your messages and profile are sent to our AI provider to write answers.\n` +
-  `• Type *PRIVACY* to read this again, or *DELETE MY DATA* to erase everything — anytime.\n` +
+  `To find what fits you, I'll ask a few things: your age, gender, county, work, and whether you have a disability. ` +
+  `If you apply through me, I'll also need details like your ID and phone number.
+
+` +
+  `• It's only used to help you, and never sold.
+` +
+  `• You're saved under a code, not your phone number. Sensitive details are encrypted.
+` +
+  `• Our AI provider reads your messages so I can reply.
+` +
+  `• Type *PRIVACY* anytime to read this, or *DELETE MY DATA* to erase everything.
+` +
   privacyContactLine("Privacy questions");
 
 const PRIVACY_BODY_SW = () =>
-  `Ili kukulinganisha na fursa, Faida inauliza umri, jinsia, kaunti, hali ya kazi na kama una ulemavu. ` +
-  `Ukiomba kupitia Faida, tunauliza pia maelezo kama namba ya kitambulisho na ya simu.\n\n` +
-  `• Tunatumia taarifa hizi tu kukutafutia fursa na kuandaa maombi yako. Hatuziuzi kamwe.\n` +
-  `• Umehifadhiwa kwa namba ya siri, si namba yako ya simu. Maelezo nyeti ya fomu yamesimbwa.\n` +
-  `• Ukitumia *CHAT*, ujumbe na wasifu wako hutumwa kwa mtoa huduma wetu wa AI ili kuandika majibu.\n` +
-  `• Andika *PRIVACY* kusoma haya tena, au *DELETE MY DATA* kufuta kila kitu — wakati wowote.\n` +
+  `Ili nikutafutie kinachokufaa, nitakuuliza mambo machache: umri, jinsia, kaunti, kazi, na kama una ulemavu. ` +
+  `Ukiomba kupitia kwangu, nitahitaji pia maelezo kama namba ya kitambulisho na ya simu.
+
+` +
+  `• Zinatumika tu kukusaidia, na haziuzwi kamwe.
+` +
+  `• Umehifadhiwa kwa namba ya siri, si namba yako ya simu. Maelezo nyeti yamesimbwa.
+` +
+  `• Mtoa huduma wetu wa AI husoma ujumbe wako ili niweze kukujibu.
+` +
+  `• Andika *PRIVACY* wakati wowote kusoma haya, au *DELETE MY DATA* kufuta kila kitu.
+` +
   privacyContactLine("Maswali kuhusu faragha");
 
 const MESSAGES_EN = {
   consentNotice: () =>
     `🔒 *Your privacy — please read*\n\n` +
     PRIVACY_BODY_EN() +
-    `\nReply *1* — I agree\nReply *2* — No, thanks`,
+    `\nReply *YES* to agree, or *NO* if you'd rather not.`,
 
   consentUpdated: () =>
     `We've updated how Faida handles your information. Please review it before we continue.\n\n` +
     MESSAGES_EN.consentNotice(),
 
   consentRequired: () =>
-    `Please reply *1* to agree or *2* to decline.\n\n` + MESSAGES_EN.consentNotice(),
+    `Please reply *YES* to agree or *NO* to decline.\n\n` + MESSAGES_EN.consentNotice(),
+
+  naturalWelcome: () =>
+    `🌿 *Hi, I'm Faida.*\n\n` +
+    `Grants, loans, jobs, training, health cover and more are on offer from government, your county and ward, NGOs, SACCOs, employers and colleges. ` +
+    `I find the ones that fit you and help you apply. It's free.\n\n` +
+    `You don't need to know what to ask for. Just tell me about yourself and what you need, in English or Kiswahili.\n\n` +
+    `First, a quick word on your privacy:\n\n` +
+    PRIVACY_BODY_EN() +
+    `\nReply *YES* and we'll get started.`,
 
   consentDeclined: () =>
     `No problem — we haven't kept your answers.\n\n` +
@@ -182,8 +203,8 @@ const MESSAGES_EN = {
     `• *MENU* — All options`,
 
   aiError: () =>
-    `Sorry, something went wrong with the AI assistant. Please try again in a moment.\n\n` +
-    `Type *MENU* for other options.`,
+    `Sorry, I couldn't reply just now. Please send that again in a moment.\n\n` +
+    `_(Or type *MENU* to see what else I can do.)_`,
 
   opportunitiesRefreshed: (count) =>
     `✅ *Verified opportunities updated!*\n\n` +
@@ -408,14 +429,23 @@ const MESSAGES_SW = {
   consentNotice: () =>
     `🔒 *Faragha yako — tafadhali soma*\n\n` +
     PRIVACY_BODY_SW() +
-    `\nJibu *1* — Nakubali\nJibu *2* — Hapana, asante`,
+    `\nJibu *NDIO* kukubali, au *HAPANA* kama hutaki.`,
 
   consentUpdated: () =>
     `Tumesasisha jinsi Faida inavyoshughulikia taarifa zako. Tafadhali zisome kabla hatujaendelea.\n\n` +
     MESSAGES_SW.consentNotice(),
 
   consentRequired: () =>
-    `Tafadhali jibu *1* kukubali au *2* kukataa.\n\n` + MESSAGES_SW.consentNotice(),
+    `Tafadhali jibu *NDIO* kukubali au *HAPANA* kukataa.\n\n` + MESSAGES_SW.consentNotice(),
+
+  naturalWelcome: () =>
+    `🌿 *Habari, mimi ni Faida.*\n\n` +
+    `Ruzuku, mikopo, kazi, mafunzo, bima ya afya na mengine mengi yanatolewa na serikali, kaunti na wadi yako, mashirika (NGOs), SACCO, waajiri na vyuo. ` +
+    `Nakutafutia yanayokufaa na kukusaidia kuomba. Ni bure.\n\n` +
+    `Huhitaji kujua cha kuuliza. Niambie tu kukuhusu na unachohitaji, kwa Kiswahili au Kiingereza.\n\n` +
+    `Kwanza, neno fupi kuhusu faragha yako:\n\n` +
+    PRIVACY_BODY_SW() +
+    `\nJibu *NDIO* tuanze.`,
 
   consentDeclined: () =>
     `Sawa — hatujahifadhi majibu yako.\n\n` +
@@ -574,8 +604,8 @@ const MESSAGES_SW = {
     `• *MENU* — Chaguo zote`,
 
   aiError: () =>
-    `Samahani, kuna tatizo na msaidizi wa AI. Jaribu tena baadaye.\n\n` +
-    `Andika *MENU* kwa chaguo zingine.`,
+    `Samahani, sikuweza kujibu sasa hivi. Tafadhali tuma tena baada ya muda mfupi.\n\n` +
+    `_(Au andika *MENU* kuona ninachoweza kufanya.)_`,
 
   opportunitiesRefreshed: (count) =>
     `✅ *Fursa zilizothibitishwa zimesasishwa!*\n\n` +

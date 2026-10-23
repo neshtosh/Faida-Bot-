@@ -37,6 +37,18 @@ startHealthServer(PORT);
 startBenefitsScheduler();
 startOpportunityScheduler();
 
+// Per-user promise chains so each user's messages are handled in order
+const userQueues = new Map();
+
+function runForUser(userId, task) {
+  const next = (userQueues.get(userId) || Promise.resolve()).then(task, task);
+  userQueues.set(userId, next);
+  next.finally(() => {
+    if (userQueues.get(userId) === next) userQueues.delete(userId);
+  });
+  return next;
+}
+
 // Latest live socket — reconnects replace it, and the reminder scheduler
 // (started once) must always send through the current one.
 let activeSock = null;
@@ -148,34 +160,38 @@ async function startBot() {
       // No display name or raw text on the console — form answers include ID numbers
       console.log(`📨 Message (${isVoice ? "voice" : `${messageContent.length} chars`})`);
 
-      try {
-        const session = await getOrCreate(userId);
-        const result = await handleMessage(userId, messageContent, session, { isVoice });
-        const payload = typeof result === "string" ? { reply: result } : result || {};
-        if (payload.reply) {
-          await sock.sendMessage(userId, { text: payload.reply });
-          logReply(userId, payload.reply);
-        }
-        if (payload.document?.path) {
-          await sock.sendMessage(userId, {
-            document: fs.readFileSync(payload.document.path),
-            mimetype: payload.document.mimetype || "application/pdf",
-            fileName: payload.document.fileName || "faida-form.pdf",
-          });
-          console.log(`📎 Sent PDF: ${payload.document.fileName}\n`);
-          // PDFs contain ID numbers etc. — don't keep them on disk after delivery
-          fs.promises.unlink(payload.document.path).catch(() => {});
-        }
-        console.log(`✅ Replied\n`);
-      } catch (err) {
-        logError(err, { userId, event: "message_handler" });
-        console.error(`❌ Error:`, err.message);
+      // One message at a time per user: a second message (or one sent while an
+      // AI reply is pending) must see the state the first one left behind.
+      runForUser(userId, async () => {
         try {
-          await sock.sendMessage(userId, {
-            text: "Sorry, something went wrong. 😔 Type *MENU* to start fresh.",
-          });
-        } catch (_) {}
-      }
+          const session = await getOrCreate(userId);
+          const result = await handleMessage(userId, messageContent, session, { isVoice });
+          const payload = typeof result === "string" ? { reply: result } : result || {};
+          if (payload.reply) {
+            await sock.sendMessage(userId, { text: payload.reply });
+            logReply(userId, payload.reply);
+          }
+          if (payload.document?.path) {
+            await sock.sendMessage(userId, {
+              document: fs.readFileSync(payload.document.path),
+              mimetype: payload.document.mimetype || "application/pdf",
+              fileName: payload.document.fileName || "faida-form.pdf",
+            });
+            console.log(`📎 Sent PDF: ${payload.document.fileName}\n`);
+            // PDFs contain ID numbers etc. — don't keep them on disk after delivery
+            fs.promises.unlink(payload.document.path).catch(() => {});
+          }
+          console.log(`✅ Replied\n`);
+        } catch (err) {
+          logError(err, { userId, event: "message_handler" });
+          console.error(`❌ Error:`, err.message);
+          try {
+            await sock.sendMessage(userId, {
+              text: "Sorry, something went wrong. 😔 Type *MENU* to start fresh.",
+            });
+          } catch (_) {}
+        }
+      });
     }
   });
 }

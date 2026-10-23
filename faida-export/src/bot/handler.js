@@ -5,7 +5,7 @@
  * Pure logic via processMessage(); handleMessage applies session updates.
  */
 
-const { matchBenefits } = require("../lib/eligibility");
+const { matchBenefits, getAllBenefits } = require("../lib/eligibility");
 const {
   updateSession,
   persistCompletedApplication,
@@ -28,6 +28,9 @@ const {
 } = require("../lib/documents");
 const { getBenefits } = require("../lib/benefits-store");
 const { isAiAvailable, chatWithFaida } = require("../lib/ai");
+const { runAgentTurn, isAgentEnabled } = require("../agent/agent");
+const { missingProfileFields } = require("../agent/tools");
+const { detectLanguage } = require("../agent/language");
 const {
   getLiveOpportunities,
   formatOpportunitiesList,
@@ -43,7 +46,15 @@ const {
 } = require("../lib/formassist");
 const { generateFormPdf } = require("../lib/pdfexport");
 const { submitFilledForm } = require("../lib/submit");
-const { isProfileComplete, buildMatchProfile, isInQuestionnaire } = require("../lib/profile");
+const {
+  isProfileComplete,
+  buildMatchProfile,
+  isInQuestionnaire,
+  parseAge,
+  parseGender,
+  parseCounty,
+  parseCategories,
+} = require("../lib/profile");
 
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
@@ -107,8 +118,11 @@ const DELETE_TRIGGERS = [
   "futa data yangu", "futa taarifa zangu", "futa data",
 ];
 const DELETE_CONFIRM_TRIGGERS = ["yes", "yes delete", "ndio", "ndiyo"];
-const CONSENT_YES = ["1", "yes", "agree", "i agree", "ndio", "ndiyo", "nakubali", "kubali"];
-const CONSENT_NO = ["2", "no", "no thanks", "decline", "hapana"];
+const CONSENT_YES = [
+  "1", "yes", "y", "yes please", "yeah", "yep", "ok", "okay", "sure", "go ahead", "continue",
+  "agree", "i agree", "yes i agree", "ndio", "ndiyo", "sawa", "sawa sawa", "nakubali", "kubali", "endelea",
+];
+const CONSENT_NO = ["2", "no", "nope", "no thanks", "no thank you", "decline", "hapana", "sitaki", "la"];
 
 const APPLY_CANCEL_TRIGGERS = ["cancel", "stop", "sitisha", "cha", "acha"];
 const APPLY_BACK_TRIGGERS = ["back", "rudi", "prev", "previous", "karibu"];
@@ -154,7 +168,24 @@ async function handleMessage(userId, text, session, meta = {}) {
 
   // ── Consent (Kenya Data Protection Act) ──
   if (session.step === "ask_consent") {
-    if (CONSENT_YES.includes(input)) {
+    const answer = input.replace(/[\s.!?,]+$/g, "");
+    if (CONSENT_YES.includes(answer) && isAgentEnabled() && !session.consentResumeStep) {
+      // Natural flow: pick up whatever brought them here
+      const intent = session.pendingIntent;
+      updateSession(userId, {
+        consent: { version: CONSENT_VERSION, at: new Date().toISOString() },
+        step: "chat",
+        pendingIntent: null,
+      });
+      return handleAgentTurn(userId, session, rawText, {
+        note:
+          "The user has just agreed to the privacy notice. " +
+          (intent
+            ? `Their first message, before the notice, was: "${intent}". Thank them briefly and respond to that.`
+            : "Thank them briefly, ask what they'd like help with, and start getting to know them."),
+      });
+    }
+    if (CONSENT_YES.includes(answer)) {
       const resumeStep = session.consentResumeStep || "ask_age";
       updateSession(userId, {
         consent: { version: CONSENT_VERSION, at: new Date().toISOString() },
@@ -168,7 +199,7 @@ async function handleMessage(userId, text, session, meta = {}) {
             : questionnairePromptForStep({ ...session, step: resumeStep }),
       };
     }
-    if (CONSENT_NO.includes(input)) {
+    if (CONSENT_NO.includes(answer)) {
       const lang = session.language;
       await deleteUserData(userId);
       return { reply: getMessages(lang).consentDeclined() };
@@ -181,6 +212,12 @@ async function handleMessage(userId, text, session, meta = {}) {
     const resumeStep = isInQuestionnaire(session.step) ? session.step : "menu";
     updateSession(userId, { step: "ask_consent", consentResumeStep: resumeStep });
     return { reply: msgs().consentUpdated() };
+  }
+
+  // ── Natural-language flow (Claude agent) ──
+  if (isAgentEnabled()) {
+    const natural = await routeNaturalFlow(userId, session, input, rawText);
+    if (natural) return natural;
   }
 
   // ── Web form filling (async) ──
@@ -252,13 +289,21 @@ async function handleMessage(userId, text, session, meta = {}) {
   }
 
   // ── AI chat mode (async — handled before sync processMessage) ──
+  // Commands (D1, A, RESULTS, HELP, a bare list number…) leave chat and run
+  // normally; previously chat swallowed everything until the user typed MENU.
+  if (session.step === "ai_chat" && isStructuredCommand(input) && !MENU_TRIGGERS.includes(input)) {
+    updateSession(userId, { step: "results" });
+  }
   if (session.step === "ai_chat") {
     if (MENU_TRIGGERS.includes(input) || ["exit", "quit", "stop", "toka"].includes(input)) {
       updateSession(userId, { step: "menu" });
       return { reply: msgs().menu() };
     }
-    if (!isAiAvailable()) {
+    if (!aiOn()) {
       return { reply: msgs().aiUnavailable() };
+    }
+    if (isAgentEnabled()) {
+      return handleAgentTurn(userId, session, rawText);
     }
     try {
       const { reply, history, startWebFormUrl } = await chatWithFaida(session, rawText);
@@ -287,7 +332,7 @@ async function handleMessage(userId, text, session, meta = {}) {
 
   if (CHAT_TRIGGERS.includes(input)) {
     if (!isProfileComplete(session)) return { reply: msgs().profileRequiredForAi() };
-    if (!isAiAvailable()) return { reply: msgs().aiUnavailable() };
+    if (!aiOn()) return { reply: msgs().aiUnavailable() };
     updateSession(userId, { step: "ai_chat", aiHistory: [] });
     return { reply: msgs().aiWelcome() };
   }
@@ -314,7 +359,7 @@ async function handleMessage(userId, text, session, meta = {}) {
 
   const { reply, updates, routeToAi } = processMessage(text, session, meta);
 
-  if (routeToAi && isProfileComplete(session) && isAiAvailable()) {
+  if (routeToAi && isProfileComplete(session) && aiOn()) {
     return handleNaturalAiChat(userId, { ...session, ...updates }, rawText);
   }
 
@@ -379,6 +424,175 @@ async function handleMessage(userId, text, session, meta = {}) {
   return { reply };
 }
 
+// ── Natural-language flow ─────────────────────────────────────────
+// With the agent on, the conversation is the interface: no language menu
+// and no numbered questionnaire. Code keeps only what must be exact or
+// safe: consent, privacy, list picks, the application form and shortcuts.
+
+/** Steps run by deterministic flows; the agent never takes these messages. */
+const DETERMINISTIC_STEPS = new Set([
+  "ask_consent", "confirm_delete", "application", "application_resume_prompt",
+  "web_form", "feedback_rating", "feedback_comment", "nearest_location",
+  // The numbered questionnaire, used only as the fallback when Claude is down
+  "ask_age", "ask_gender", "ask_county", "ask_employment", "ask_disability", "ask_categories",
+]);
+
+/** One-word shortcuts that keep their exact meaning. */
+const NATURAL_SHORTCUTS = new Set([
+  ...MENU_TRIGGERS, ...HELP_TRIGGERS, ...SHARE_TRIGGERS, ...RESULTS_TRIGGERS,
+  ...FEEDBACK_TRIGGERS, ...NEAREST_TRIGGERS, ...REMINDERS_ON_TRIGGERS, ...REMINDERS_OFF_TRIGGERS,
+  ...OPPORTUNITIES_TRIGGERS, ...REFRESH_TRIGGERS, ...PDF_TRIGGERS, ...SUBMIT_TRIGGERS,
+]);
+
+/** True when a message should run the exact (non-model) path. */
+function isNaturalFastPath(session, input) {
+  const hasList = (session.lastMatches || []).length > 0 && ["results", "menu"].includes(session.step);
+  if (hasList && (/^d?\d{1,2}$/.test(input) || ["a", "b", "c", "apply"].includes(input) || /^apply \d{1,2}$/.test(input))) {
+    return true;
+  }
+  return NATURAL_SHORTCUTS.has(input) || input === "form" || input.startsWith("form ");
+}
+
+/**
+ * Routes a message in the natural flow. Returns a reply, or null to let the
+ * deterministic handler take it.
+ */
+async function routeNaturalFlow(userId, session, input, rawText) {
+  if (DETERMINISTIC_STEPS.has(session.step)) return null;
+
+  // First contact: welcome + privacy notice, keeping what they asked for
+  if (!hasCurrentConsent(session)) {
+    const language = detectLanguage(rawText) || session.language || "en";
+    const justGreeting = GREETING_TRIGGERS.includes(input) || input.length < 4;
+    updateSession(userId, { step: "ask_consent", language, pendingIntent: justGreeting ? null : rawText });
+    return { reply: getMessages(language).naturalWelcome() };
+  }
+
+  // Follow the language they write in
+  const language = detectLanguage(rawText);
+  if (language && language !== session.language) updateSession(userId, { language });
+
+  if (isNaturalFastPath(session, input)) return null;
+
+  if (RESTART_TRIGGERS.includes(input)) {
+    updateSession(userId, {
+      profile: {}, profileComplete: false, lastMatches: [], lastResultContext: null,
+      aiHistory: [], webForm: null, step: "chat",
+    });
+    return handleAgentTurn(userId, session, rawText, {
+      note: "The user asked to start over, so their profile was cleared. Get to know them again.",
+    });
+  }
+
+  return handleAgentTurn(userId, session, rawText);
+}
+
+/** Short results list for the natural flow (the full cards are one tap away). */
+function buildCompactResults(matches, lang) {
+  const isSw = lang === "sw";
+  const lines = matches.slice(0, 6).map((m, i) => {
+    const b = m.benefit;
+    const why = (m.reasons || []).find((r) => !/^matches "|strong text match/.test(r));
+    return `*${i + 1}. ${b.emoji} ${b.name}*\n   ${b.amount}${why ? `\n   _${why}_` : ""}`;
+  });
+  const footer = isSw
+    ? "Jibu kwa *namba* kuona maelezo, au niulize chochote."
+    : "Reply with a *number* for details, or ask me anything.";
+  return `${lines.join("\n\n")}\n\n${footer}`;
+}
+
+/** True when any assistant can take free text: the Claude agent or the older AI chat. */
+function aiOn() {
+  return isAgentEnabled() || isAiAvailable();
+}
+
+
+/**
+ * Runs one Claude agent turn and commits what its tools changed: profile,
+ * shown list, reminders, history. Then performs hand-offs to the existing
+ * flows (starting the guided application).
+ */
+async function handleAgentTurn(userId, session, rawText, { note } = {}) {
+  let result;
+  try {
+    result = await runAgentTurn(session, rawText, {
+      formatResults: (matches, lang) => buildCompactResults(matches, lang),
+      note,
+    });
+  } catch (err) {
+    logError(err, { userId, event: "agent_turn" });
+    const msgs = getMessages(session.language);
+    const missing = missingProfileFields(session.profile);
+    if (missing.length === 0) return { reply: msgs.aiError() };
+    // Claude unreachable mid-onboarding: carry on with the structured
+    // questionnaire so the user isn't stuck
+    const step = missing[0].step;
+    updateSession(userId, { step });
+    return { reply: `${msgs.aiError()}\n\n${questionnairePromptForStep({ ...session, step })}` };
+  }
+
+  const { reply, ctx } = result;
+  const missing = missingProfileFields(ctx.profile);
+  const prev = { ...session };
+  const updates = {
+    profile: ctx.profile,
+    profileComplete: missing.length === 0,
+    lastMatches: ctx.lastMatches,
+    aiHistory: ctx.history,
+    remindersOptIn: ctx.remindersOptIn,
+    language: ctx.language,
+    // A shown list wins (so "2" opens item 2 without the model), even while a
+    // profile question is still open; otherwise keep chatting, or the menu
+    step: ctx.lastMatches.length > 0 ? "results" : missing.length > 0 ? "chat" : "menu",
+  };
+  if (ctx.presentedText) updates.lastResultContext = null;
+  // The offer the user just asked about becomes the one "A" / "apply" act on.
+  // If it isn't in their list, add it at the end so shown numbers don't shift.
+  if (ctx.focusOfferId && missing.length === 0) {
+    let matches = updates.lastMatches;
+    let idx = matches.findIndex((m) => m.benefit.id === ctx.focusOfferId);
+    if (idx < 0) {
+      const benefit = getAllBenefits().find((b) => b.id === ctx.focusOfferId);
+      matches = [...matches, { benefit, score: 0, reasons: [] }];
+      idx = matches.length - 1;
+    }
+    updates.lastMatches = matches;
+    updates.lastResultContext = { selectedIndex: idx };
+    updates.step = "results";
+  }
+  updateSession(userId, updates);
+
+  if (ctx.remindersOptIn !== !!prev.remindersOptIn) {
+    syncReminderContact(userId, ctx.remindersOptIn).catch(() => {});
+  }
+  if (ctx.presentedText) logEligibilityMatches(userId, ctx.lastMatches);
+
+  const parts = [reply, ctx.presentedText];
+
+  const apply = ctx.actions.find((a) => a.type === "apply");
+  if (apply) {
+    let matches = session.lastMatches || [];
+    let idx = matches.findIndex((m) => m.benefit.id === apply.offerId);
+    if (idx < 0) {
+      const benefit = getAllBenefits().find((b) => b.id === apply.offerId);
+      matches = [{ benefit, score: 0, reasons: [] }, ...matches];
+      idx = 0;
+      updateSession(userId, { lastMatches: matches });
+    }
+    const started = startApplication(session, matches[idx].benefit, idx, {});
+    updateSession(userId, started.updates);
+    if (started.updates.step === "application") {
+      recordAnalyticsEvent("application_started", userId, apply.offerId, {
+        templateId: started.updates.application?.templateId || null,
+        via: "agent",
+      }).catch(() => {});
+    }
+    parts.push(started.reply);
+  }
+
+  return { reply: parts.filter(Boolean).join("\n\n") };
+}
+
 /**
  * Returns true when the user agreed to the current privacy notice.
  */
@@ -400,7 +614,8 @@ function isStructuredCommand(input) {
   if (SUBMIT_TRIGGERS.includes(input) || START_TRIGGERS.includes(input)) return true;
   if (FORM_TRIGGERS.includes(input) || input.startsWith("form ")) return true;
   if (/^d\d+$/.test(input) || input.startsWith("apply")) return true;
-  if (["a", "b", "c", "1", "2", "3"].includes(input)) return true;
+  // Bare list numbers ("1", "4") pick from the list just shown
+  if (["a", "b", "c"].includes(input) || /^\d{1,2}$/.test(input)) return true;
   return false;
 }
 
@@ -408,7 +623,7 @@ function isStructuredCommand(input) {
  * Returns true when a free-text message should go to the AI assistant.
  */
 function shouldRouteToNaturalAi(session, input, rawText) {
-  if (!isAiAvailable()) return false;
+  if (!aiOn()) return false;
   if (!isProfileComplete(session)) return false;
   if (isStructuredCommand(input)) return false;
   if (isInQuestionnaire(session.step)) return false;
@@ -425,6 +640,9 @@ function shouldRouteToNaturalAi(session, input, rawText) {
 async function handleNaturalAiChat(userId, session, rawText) {
   const msgs = getMessages(session.language);
 
+  if (isAgentEnabled()) {
+    return handleAgentTurn(userId, session, rawText);
+  }
   if (!isAiAvailable()) {
     return { reply: msgs.aiUnavailable() };
   }
@@ -439,10 +657,11 @@ async function handleNaturalAiChat(userId, session, rawText) {
 
     const { reply, history, startWebFormUrl } = await chatWithFaida(enrichedSession, rawText);
 
+    // Query matches are context for the AI only. Keep the list the user was
+    // shown, so "D1" still means the first item they saw.
     updateSession(userId, {
       step: "ai_chat",
       aiHistory: history,
-      lastMatches: enrichedSession.lastMatches,
       profileComplete: true,
     });
 
@@ -746,8 +965,9 @@ function processMessage(text, session, meta = {}) {
     return { reply, updates };
   }
 
-  // ── Detail view: D1, D2... ──────────────────────────────
-  const detailMatch = input.match(/^d(\d+)$/);
+  // ── Detail view: D1, D2... (or a bare "1" right after a results list) ──
+  const afterResults = ["results", "menu"].includes(workingSession.step);
+  const detailMatch = input.match(afterResults ? /^d?(\d{1,2})$/ : /^d(\d+)$/);
   if (detailMatch) {
     const idx = parseInt(detailMatch[1], 10) - 1;
     const matches = workingSession.lastMatches || [];
@@ -853,7 +1073,7 @@ function processMessage(text, session, meta = {}) {
 
   // ── Category quick-browse from menu ───────────────────────
   const categoryFromKeyword = CATEGORY_KEYWORDS[input];
-  if (categoryFromKeyword && workingSession.step === "menu") {
+  if (categoryFromKeyword && ["menu", "results"].includes(workingSession.step)) {
     return handleCategoryBrowse(workingSession, categoryFromKeyword, baseUpdates);
   }
 
@@ -917,8 +1137,8 @@ function processMessage(text, session, meta = {}) {
     if (isIdk(input)) {
       return advanceStep(workingSession, "ask_gender", { age: 30, ageUnknown: true }, msgs().askGender(), baseUpdates);
     }
-    const age = parseInt(input, 10);
-    if (isNaN(age) || age < 1 || age > 110) {
+    const age = parseAge(input);
+    if (age === null) {
       return { reply: msgs().invalidAge(), updates: baseUpdates };
     }
     return advanceStep(workingSession, "ask_gender", { age }, msgs().askGender(), baseUpdates);
@@ -929,6 +1149,7 @@ function processMessage(text, session, meta = {}) {
     if (["1", "male", "m", "man", "boy", "mwanaume"].includes(input)) gender = "male";
     else if (["2", "female", "f", "woman", "girl", "mwanamke"].includes(input)) gender = "female";
     else if (isIdk(input)) gender = "unknown";
+    else if (parseGender(input)) gender = parseGender(input);
     else return { reply: msgs().invalidGender(), updates: baseUpdates };
 
     return advanceStep(workingSession, "ask_county", { gender }, msgs().askCounty(), baseUpdates);
@@ -941,7 +1162,9 @@ function processMessage(text, session, meta = {}) {
     if (input.length < 2) {
       return { reply: msgs().invalidCounty(), updates: baseUpdates };
     }
-    return advanceStep(workingSession, "ask_employment", { county: text.trim() }, msgs().askEmployment(), baseUpdates);
+    // "I live in nakuru" → "Nakuru", so county-specific benefits still match
+    const county = parseCounty(text) || text.trim();
+    return advanceStep(workingSession, "ask_employment", { county }, msgs().askEmployment(), baseUpdates);
   }
 
   if (step === "ask_employment") {
@@ -992,6 +1215,7 @@ function processMessage(text, session, meta = {}) {
         const cat = CATEGORY_MAP[part.trim()];
         if (cat && !categoriesWanted.includes(cat)) categoriesWanted.push(cat);
       }
+      if (categoriesWanted.length === 0) categoriesWanted = parseCategories(input);
       if (categoriesWanted.length === 0) {
         return {
           reply: msgs().invalidCategories(msgs().askCategories),
@@ -1020,7 +1244,7 @@ function processMessage(text, session, meta = {}) {
       reply: buildResultsMessage(matches.slice(0, 6), workingSession.language),
       updates: {
         ...baseUpdates,
-        step: "menu",
+        step: "results",
         profileComplete: true,
         profile,
         lastMatches: matches,
@@ -1035,7 +1259,7 @@ function processMessage(text, session, meta = {}) {
 
   // ── Post-results / menu: free conversation goes to AI (via handleMessage) ──
   if (step === "results" || step === "menu") {
-    if (isProfileComplete(workingSession) && isAiAvailable()) {
+    if (isProfileComplete(workingSession) && aiOn()) {
       return { reply: null, routeToAi: true, updates: baseUpdates };
     }
     return { reply: msgs().unknownInput(), updates: baseUpdates };
@@ -1262,6 +1486,11 @@ function handleApplyCommand(session, input, baseUpdates) {
         reply: msgs.applyResumeBenefit(active.name, savedCount),
         updates: { ...baseUpdates, step: "application_resume_prompt" },
       };
+    }
+    // An offer the user just looked at or asked about: apply for that one
+    const focusIdx = session.lastResultContext?.selectedIndex;
+    if (focusIdx !== undefined && focusIdx !== null && matches[focusIdx]) {
+      return startApplication(session, matches[focusIdx].benefit, focusIdx, baseUpdates);
     }
     return toResults(session, baseUpdates);
   }

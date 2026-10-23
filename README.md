@@ -23,6 +23,7 @@ See [`docs/PRODUCT.md`](docs/PRODUCT.md) for the full product doc.
 
 - [`docs/PRODUCT.md`](docs/PRODUCT.md) — product vision, delegation model, roadmap
 - [`docs/OPPORTUNITY-MATRIX.md`](docs/OPPORTUNITY-MATRIX.md) — everything Faida can match and take up, and who offers it
+- [`docs/AGENT-ARCHITECTURE.md`](docs/AGENT-ARCHITECTURE.md) — state machine audit and the Claude agent design
 - [`docs/landing/BRIEF.md`](docs/landing/BRIEF.md) — landing page design brief; [`README`](docs/landing/README.md) for run and deploy
 - [`docs/archive/`](docs/archive/) — early build conversations
 

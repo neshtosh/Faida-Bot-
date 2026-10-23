@@ -263,7 +263,9 @@ In Railway: **Project → your service → Variables → Raw Editor**, add:
 | `FAIDA_ENCRYPTION_KEY` | Recommended | random string — encrypts form ID/bank numbers and reminder contacts (needs migration 08) |
 | `PRIVACY_CONTACT` | Recommended | email or phone shown in the privacy notice |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | No | enables the AI assistant (`AI_PROVIDER` picks one) |
-| `ANTHROPIC_MODEL` | No | defaults to `claude-opus-5-5` |
+| `ANTHROPIC_MODEL` | No | defaults to `claude-sonnet-5-5` |
+| `FAIDA_AGENT` | No | `claude` turns on the natural-language flow run by Claude (needs `ANTHROPIC_API_KEY`); blank keeps the numbered flow |
+| `FAIDA_AGENT_MODEL` | No | agent model, defaults to `claude-sonnet-5-5` (`claude-haiku-5-5` for lower cost) |
 | `MTAJI_SUPABASE_URL` / `MTAJI_SUPABASE_ANON_KEY` | No | M-Taji partner opportunities feed |
 
 \* If you set `SUPABASE_URL`, also set a key (service role preferred; `SUPABASE_ANON_KEY` alone can't write through RLS).

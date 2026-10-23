@@ -419,6 +419,288 @@ async function runFlowTests() {
     expect(support.partner).toBe("m-taji");
   });
 
+  // ── Flow regressions (from the 23 Oct live transcript) ──────────────
+
+  async function onboard(id, answers) {
+    createSession(id);
+    for (const a of ["hi", "1", "1", ...answers]) {
+      await handleMessage(id, a, await getOrCreate(id));
+    }
+    return getOrCreate(id);
+  }
+
+  await test("A bare number after results opens that result", async () => {
+    const id = "test-flow-num";
+    await onboard(id, ["27", "1", "Nairobi", "1", "2", "3"]);
+    expect((await getOrCreate(id)).step).toBe("results");
+    const reply = replyText(await handleMessage(id, "1", await getOrCreate(id)));
+    expect(reply).toContain("How to apply");
+  });
+
+  await test("Commands still work after the AI chat took over", async () => {
+    const id = "test-flow-chat";
+    const sess = await onboard(id, ["27", "1", "Nairobi", "1", "2", "3"]);
+    sess.step = "ai_chat"; // as if the AI answered a question
+    const reply = replyText(await handleMessage(id, "D1", await getOrCreate(id)));
+    expect(reply).toContain("How to apply");
+  });
+
+  await test("Onboarding accepts natural-language answers", async () => {
+    const id = "test-flow-natural";
+    const sess = await onboard(id, [
+      "I'm 27 years old", "mimi ni mwanamke", "I live in nakuru", "1", "2", "jobs and training",
+    ]);
+    expect(sess.profile.age).toBe(27);
+    expect(sess.profile.gender).toBe("female");
+    expect(sess.profile.county).toBe("Nakuru");
+    expect(sess.profile.categoriesWanted.join(",")).toBe("employment");
+    expect(sess.step).toBe("results");
+  });
+
+  // ── Claude agent (phase 1) — scripted fake client, no API calls ─────
+
+  const Anthropic = require("@anthropic-ai/sdk");
+  const { setClientForTests } = require("../agent/agent");
+  const fakeClaude = (script) => {
+    const calls = [];
+    return {
+      calls,
+      beta: {
+        messages: {
+          create: async (req) => {
+            calls.push(JSON.parse(JSON.stringify(req)));
+            const next = script.shift();
+            if (next instanceof Error) throw next;
+            return next;
+          },
+        },
+      },
+    };
+  };
+  const toolUse = (name, input) => ({
+    stop_reason: "tool_use",
+    content: [{ type: "tool_use", id: `tu_${name}_${Math.random()}`, name, input }],
+    usage: {},
+  });
+  const say = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage: {} });
+  async function withAgent(script, fn) {
+    const fake = fakeClaude(script);
+    process.env.FAIDA_AGENT = "claude";
+    setClientForTests(fake);
+    try {
+      await fn(fake);
+    } finally {
+      delete process.env.FAIDA_AGENT;
+      setClientForTests(null);
+    }
+  }
+
+  // Natural flow: a consented user mid-conversation (step "chat")
+  function naturalUser(id, profile = {}) {
+    const sess = createSession(id);
+    Object.assign(sess, {
+      step: "chat", language: "en", consent: { version: CONSENT_VERSION }, profile,
+    });
+    return sess;
+  }
+
+  await test("Natural: first message is kept through the privacy notice", async () => {
+    const id = "test-natural-intent";
+    createSession(id);
+    await withAgent([say("Thanks! Happy to help with a loan. How old are you, and which county are you in?")], async (fake) => {
+      const welcome = replyText(await handleMessage(id, "Hi, I need a loan for my salon", await getOrCreate(id)));
+      expect(welcome).toContain("Hi, I'm Faida");
+      expect(fake.calls.length).toBe(0); // consent before any model call
+      const reply = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+      expect(reply).toContain("loan");
+      expect(JSON.stringify(fake.calls[0].messages)).toContain("loan for my salon");
+      const sess = await getOrCreate(id);
+      expect(sess.step).toBe("chat");
+      expect(sess.consent.version).toBe(CONSENT_VERSION);
+    });
+  });
+
+  await test("Natural: a silent turn after tool calls is asked for its reply", async () => {
+    const id = "test-natural-silent";
+    naturalUser(id);
+    await withAgent(
+      [
+        toolUse("update_profile", {
+          age: null, gender: null, county: null, employment: "business_owner",
+          disability: null, interests: ["financial"], language: null,
+        }),
+        { stop_reason: "end_turn", content: [], usage: {} }, // no words
+        say("Got it, money for the salon. How old are you?"),
+      ],
+      async (fake) => {
+        const reply = replyText(await handleMessage(id, "I need a loan for my salon", await getOrCreate(id)));
+        expect(reply).toContain("How old are you");
+        expect(fake.calls.length).toBe(3);
+      }
+    );
+  });
+
+  await test("Natural: a Kiswahili first message gets the Kiswahili welcome", async () => {
+    const id = "test-natural-sw";
+    createSession(id);
+    await withAgent([], async () => {
+      const reply = replyText(await handleMessage(id, "habari, nataka msaada wa biashara", await getOrCreate(id)));
+      expect(reply).toContain("mimi ni Faida");
+      expect((await getOrCreate(id)).language).toBe("sw");
+    });
+  });
+
+  await test("Natural: sentences fill several fields and a bare number reaches the agent", async () => {
+    const id = "test-natural-onboard";
+    naturalUser(id);
+    await withAgent(
+      [
+        toolUse("update_profile", {
+          age: null, gender: "female", county: "Kisumu", employment: "business_owner",
+          disability: null, interests: ["financial"], language: null,
+        }),
+        say("Got it. How old are you?"),
+        toolUse("update_profile", {
+          age: 27, gender: null, county: null, employment: null, disability: null, interests: null, language: null,
+        }),
+        say("Thanks. Do you have a disability?"),
+      ],
+      async (fake) => {
+        await handleMessage(id, "I'm a woman from Kisumu, I sell vegetables and need money for stock", await getOrCreate(id));
+        const reply = replyText(await handleMessage(id, "27", await getOrCreate(id)));
+        expect(reply).toContain("disability");
+        expect(fake.calls[0].model).toBe("claude-sonnet-5-5");
+        expect(fake.calls[0].output_config.effort).toBe("medium");
+        expect(fake.calls[0].fallbacks).toBe("default"); // Sonnet 5.5 supports the refusal fallback
+        expect(fake.calls[0].messages.at(-1).role).toBe("system");
+        const sess = await getOrCreate(id);
+        expect(sess.profile.age).toBe(27);
+        expect(sess.profile.county).toBe("Kisumu");
+        expect(sess.step).toBe("chat");
+      }
+    );
+  });
+
+  await test("Natural: if Claude is down during onboarding, the questionnaire takes over", async () => {
+    const id = "test-natural-down";
+    createSession(id);
+    await withAgent([new Error("network down")], async () => {
+      await handleMessage(id, "hi", await getOrCreate(id));
+      const reply = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+      expect(reply).toContain("How old are you");
+      expect((await getOrCreate(id)).step).toBe("ask_age");
+      await handleMessage(id, "27", await getOrCreate(id)); // no model needed
+      expect((await getOrCreate(id)).step).toBe("ask_gender");
+    });
+  });
+
+  await test("Agent: free text after results finds and shows offers; numbers still pick", async () => {
+    const id = "test-agent-browse";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    await withAgent(
+      [
+        toolUse("find_offers", { query: "loan for my salon", category: null }),
+        (() => {
+          // present the first two ids that find_offers returned
+          const ids = matchBenefits(
+            { age: 27, gender: "male", county: "Nairobi", employed: false, businessOwner: true,
+              disability: false, hasSafaricom: true, categoriesWanted: ["financial", "health", "employment", "legal", "housing"] },
+            "loan for my salon"
+          ).slice(0, 2).map((m) => m.benefit.id);
+          return toolUse("present_offers", { offer_ids: ids });
+        })(),
+        say("Here are two that fit a salon:"),
+      ],
+      async () => {
+        const reply = replyText(await handleMessage(id, "I need a loan for my salon", await getOrCreate(id)));
+        expect(reply).toContain("Here are two");
+        expect(reply).toContain("1.");
+        const sess = await getOrCreate(id);
+        expect(sess.lastMatches.length).toBe(2);
+        expect(sess.step).toBe("results");
+      }
+    );
+    // Fast path, no model: "1" opens the first offer the agent showed
+    const first = (await getOrCreate(id)).lastMatches[0].benefit.name;
+    const detail = replyText(await handleMessage(id, "1", await getOrCreate(id)));
+    expect(detail).toContain(first);
+  });
+
+  await test("Agent: start_application hands off to the guided form", async () => {
+    const id = "test-agent-apply";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    const target = (await getOrCreate(id)).lastMatches[0].benefit;
+    await withAgent(
+      [toolUse("start_application", { offer_id: target.id }), say("Sawa, let's start.")],
+      async () => {
+        const reply = replyText(await handleMessage(id, "I want to apply for that one", await getOrCreate(id)));
+        expect(reply).toContain("Sawa, let's start.");
+        const sess = await getOrCreate(id);
+        expect(sess.step).toBe("application");
+        expect(sess.application.benefitId).toBe(target.id);
+      }
+    );
+  });
+
+  await test("Agent: refusals and API errors leave the user a clear reply", async () => {
+    const id = "test-agent-errors";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    await withAgent([{ stop_reason: "refusal", content: [], usage: {} }], async () => {
+      const reply = replyText(await handleMessage(id, "something odd", await getOrCreate(id)));
+      expect(reply).toContain("can't help with that");
+    });
+    await withAgent([new Error("network down")], async () => {
+      const reply = replyText(await handleMessage(id, "hello there friend", await getOrCreate(id)));
+      expect(reply.length).toBeGreaterThan(10);
+      expect((await getOrCreate(id)).step).toBe("results");
+    });
+  });
+
+  await test("Agent: after asking about an offer not in the list, A applies for that offer", async () => {
+    const id = "test-agent-focus";
+    await onboard(id, ["27", "2", "Kisumu", "2", "2", "1"]);
+    const sess = await getOrCreate(id);
+    const shownIds = sess.lastMatches.slice(0, 6).map((m) => m.benefit.id);
+    const target = getBenefits().find((b) => !shownIds.includes(b.id) && b.category === "financial");
+    await withAgent(
+      [toolUse("check_eligibility", { offer_id: target.id }), say("Yes, you qualify. Type A to apply.")],
+      async () => {
+        await handleMessage(id, `do I qualify for ${target.name}?`, await getOrCreate(id));
+      }
+    );
+    // The numbers the user saw are unchanged…
+    const after = await getOrCreate(id);
+    expect(after.lastMatches.slice(0, shownIds.length).map((m) => m.benefit.id).join()).toBe(shownIds.join());
+    // …and A (fast path, no model) applies for the offer they asked about
+    await handleMessage(id, "A", after);
+    expect((await getOrCreate(id)).application.benefitId).toBe(target.id);
+  });
+
+  await test("Agent: PINs are removed before the message reaches the model", async () => {
+    const id = "test-agent-pin";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    await withAgent([say("Please never share your PIN.")], async (fake) => {
+      await handleMessage(id, "can you apply with my M-Pesa PIN 4821?", await getOrCreate(id));
+      const sent = JSON.stringify(fake.calls[0].messages);
+      expect(sent.includes("4821")).toBe(false);
+      expect(JSON.stringify((await getOrCreate(id)).aiHistory).includes("4821")).toBe(false);
+    });
+  });
+
+  await test("Agent: falls back to inline state if system messages are rejected", async () => {
+    const id = "test-agent-inline";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    const rejected = Object.create(Anthropic.BadRequestError.prototype);
+    rejected.message = "messages: role 'system' is not supported on this model";
+    await withAgent([rejected, say("Hi again!")], async (fake) => {
+      const reply = replyText(await handleMessage(id, "hello again friend", await getOrCreate(id)));
+      expect(reply).toContain("Hi again");
+      const retry = fake.calls[1].messages.at(-1);
+      expect(retry.role).toBe("user");
+      expect(retry.content).toContain("<faida_state>");
+    });
+  });
+
   // ── Privacy / data protection ──────────────────────────────────────
 
   await test("Privacy notice is shown before any personal questions", async () => {
