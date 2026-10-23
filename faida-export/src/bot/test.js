@@ -6,6 +6,8 @@
 process.env.NODE_ENV = "test";
 // Tests choose the flow themselves; dotenv won't override a key that's already set
 process.env.FAIDA_AGENT = "off";
+// Saved forms go to a throwaway folder, removed when the run ends
+process.env.FAIDA_FORM_STORE_DIR = require("path").join(require("os").tmpdir(), `faida-test-forms-${process.pid}`);
 
 const fs = require("fs");
 
@@ -664,6 +666,84 @@ async function runFlowTests() {
     }
   });
 
+  // ── Saved forms: MY FORM sends a filled form again ──
+  const formStore = require("../lib/formstore");
+  const { deleteUserData } = require("../lib/session");
+  async function withKey(key, fn) {
+    const saved = [process.env.FAIDA_ENCRYPTION_KEY, process.env.REMINDER_ENCRYPTION_KEY];
+    if (key) process.env.FAIDA_ENCRYPTION_KEY = key;
+    else delete process.env.FAIDA_ENCRYPTION_KEY;
+    delete process.env.REMINDER_ENCRYPTION_KEY;
+    try {
+      await fn();
+    } finally {
+      [["FAIDA_ENCRYPTION_KEY", saved[0]], ["REMINDER_ENCRYPTION_KEY", saved[1]]].forEach(([k, v]) => {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      });
+    }
+  }
+
+  await test("Saved forms: a completed form is kept, encrypted, and MY FORM sends it again", async () => {
+    const id = "test-myform";
+    await withKey("test-key", async () => {
+      try {
+        const done = await fillBursary(id, "Kabondo Kasipul");
+        expect(done.reply).toContain("reply *MY FORM* anytime");
+        const original = fs.readFileSync(done.document.path);
+        fs.unlinkSync(done.document.path);
+        // Stored encrypted: the file on disk isn't a readable PDF
+        const dir = path.join(formStore.STORE_DIR, require("../lib/privacy").hashUserId(id));
+        const stored = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8");
+        expect(stored.includes("%PDF")).toBe(false);
+        expect(stored.includes("Test Student")).toBe(false);
+
+        const again = await handleMessage(id, "my form", await getOrCreate(id));
+        expect(again.reply).toContain("Here's your");
+        expect(fs.readFileSync(again.document.path).equals(original)).toBe(true);
+        expect(again.document.fileName).toBe(done.document.fileName);
+        fs.unlinkSync(again.document.path);
+
+        expect(replyText(await handleMessage(id, "MY FORM 2", await getOrCreate(id)))).toContain("You have 1 saved form");
+        expect(replyText(await handleMessage(id, "fomu yangu", await getOrCreate(id)))).toContain("again");
+      } finally {
+        formStore.deleteForms(id);
+        fs.readdirSync(require("../lib/pdfexport").EXPORT_DIR).filter((f) => f.startsWith("resend-")).forEach((f) => fs.unlinkSync(path.join(require("../lib/pdfexport").EXPORT_DIR, f)));
+      }
+    });
+  });
+
+  await test("Saved forms: without an encryption key nothing is kept or promised", async () => {
+    const id = "test-myform-nokey";
+    await withKey(null, async () => {
+      const done = await fillBursary(id, "Kabondo Kasipul");
+      fs.unlinkSync(done.document.path);
+      expect(done.reply.includes("MY FORM")).toBe(false);
+      expect(formStore.listForms(id).length).toBe(0);
+      expect(replyText(await handleMessage(id, "my form", await getOrCreate(id)))).toContain("don't have any saved forms");
+    });
+  });
+
+  await test("Saved forms: expired copies are swept and DELETE MY DATA removes the rest", async () => {
+    const id = "test-myform-expiry";
+    await withKey("test-key", async () => {
+      const pdf = Buffer.from("%PDF-1.4 test");
+      formStore.saveForm(id, pdf, { fileName: "a.pdf", title: "Old form" });
+      formStore.saveForm(id, pdf, { fileName: "b.pdf", title: "New form" });
+      const dir = path.join(formStore.STORE_DIR, require("../lib/privacy").hashUserId(id));
+      // Backdate one copy past the retention period
+      const [newest, oldest] = fs.readdirSync(dir).sort().reverse();
+      const old = Date.now() - (formStore.retentionDays() + 1) * 86400000;
+      fs.renameSync(path.join(dir, oldest), path.join(dir, `${old}-${oldest.split("-")[1]}`));
+      expect(formStore.listForms(id).length).toBe(1);
+      expect(formStore.sweepExpiredForms() >= 1).toBe(true);
+      expect(fs.readdirSync(dir).length).toBe(1);
+      expect(fs.readdirSync(dir)[0]).toBe(newest);
+      await deleteUserData(id);
+      expect(fs.existsSync(dir)).toBe(false);
+    });
+  });
+
   await test("Answering 'Form 3' inside a form isn't taken as the FORM command", async () => {
     const id = "test-form-word";
     await fillBursary(id, "Kabondo Kasipul").then((r) => r.document && require("fs").unlinkSync(r.document.path));
@@ -1135,6 +1215,7 @@ test("Profile completeness requires core fields", () => {
 });
 
 runFlowTests().then(() => {
+  fs.rmSync(process.env.FAIDA_FORM_STORE_DIR, { recursive: true, force: true });
   console.log("\n" + "─".repeat(50));
   console.log(`\n  Results: ${passed} passed, ${failed} failed`);
   if (failed === 0) {

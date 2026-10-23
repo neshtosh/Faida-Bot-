@@ -30,6 +30,8 @@ changed PDF can't be filled at the wrong positions.
 4. At the end, `src/forms/fill.js` writes each answer at its `placements`
    position in pen-blue, ticks boxes, and sends the PDF with the
    `leaveBlank` steps (signatures, chief, school) and `documents` to attach.
+   An encrypted copy is kept for `FAIDA_FORM_RETENTION_DAYS`; the user can
+   reply *MY FORM* to get it again. *DELETE MY DATA* removes it.
 5. If `validUntil` has passed, Faida says the form is from an earlier cycle
    and to check with the office.
 
@@ -89,6 +91,7 @@ node scripts/compare-form-specs.js forms/<id>/spec.json <other>/spec.json
 | `FAIDA_FORMS_ON_DEMAND` | on | `off` stops fetching forms during chats |
 | `FAIDA_FORM_MAPS_PER_DAY` | 10 | New forms mapped per day, at most (each costs one mapping run) |
 | `FAIDA_FORMS_MODEL` | `claude-sonnet-5-5` | Model for drafting and reviewing maps |
+| `FAIDA_FORM_RETENTION_DAYS` | 30 | Days each filled form is kept, encrypted, for *MY FORM* (`src/lib/formstore.js`) |
 
 A constituency with no published form isn't looked up again for 24 hours.
 

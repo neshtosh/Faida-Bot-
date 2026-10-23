@@ -56,6 +56,19 @@ let activeSock = null;
 
 // A constituency's form was fetched in the background: pick the user's
 // application up again (in their queue, so it can't race their messages)
+// Saved forms past their retention period are deleted, at start and twice a day
+const { sweepExpiredForms } = require("../lib/formstore");
+const sweepForms = () => {
+  try {
+    const n = sweepExpiredForms();
+    if (n) logger.info({ event: "saved_forms_expired", count: n }, "Deleted expired saved forms");
+  } catch (err) {
+    logError(err, { event: "saved_forms_sweep" });
+  }
+};
+sweepForms();
+setInterval(sweepForms, 12 * 60 * 60 * 1000).unref();
+
 setFormReadyNotifier(({ userId }) =>
   runForUser(userId, async () => {
     const reply = resumeAfterFormFetch(userId, await getOrCreate(userId));

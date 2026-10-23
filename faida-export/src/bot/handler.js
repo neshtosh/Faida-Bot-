@@ -5,6 +5,7 @@
  * Pure logic via processMessage(); handleMessage applies session updates.
  */
 
+const fs = require("fs");
 const { matchBenefits, getAllBenefits } = require("../lib/eligibility");
 const {
   updateSession,
@@ -27,6 +28,7 @@ const {
 const { getForm, isExpired } = require("../forms/registry");
 const { fillForm } = require("../forms/fill");
 const formsOnDemand = require("../forms/ondemand");
+const formStore = require("../lib/formstore");
 const {
   generateReferenceCode,
   formatApplicationDocument,
@@ -122,6 +124,8 @@ const FORM_TRIGGERS = ["form", "fomu", "fetch"];
 const IDK_TRIGGERS = ["0", "i don't know", "i dont know", "idk", "don't know", "dont know", "sijui", "unknown"];
 
 const PRIVACY_TRIGGERS = ["privacy", "faragha"];
+// "MY FORM", "my form 2", "fomu yangu", "resend my form"…: a saved filled form again
+const MY_FORM_PATTERN = /^(?:(?:send|resend|get)\s+)?(?:my\s+forms?|fomu\s+yangu|nitumie\s+fomu(?:\s+yangu)?)(?:\s+(?:again|tena))?(?:\s+(\d{1,2}))?$/;
 const DELETE_TRIGGERS = [
   "delete my data", "delete my info", "delete data", "delete me",
   "futa data yangu", "futa taarifa zangu", "futa data",
@@ -222,6 +226,10 @@ async function handleMessage(userId, text, session, meta = {}) {
     updateSession(userId, { step: "ask_consent", consentResumeStep: resumeStep });
     return { reply: msgs().consentUpdated() };
   }
+
+  // ── MY FORM: send a saved filled form again ──
+  const myForm = !DETERMINISTIC_STEPS.has(session.step) && input.match(MY_FORM_PATTERN);
+  if (myForm) return resendSavedForm(userId, session, Number(myForm[1] || 1));
 
   // ── Natural-language flow (Claude agent) ──
   if (isAgentEnabled()) {
@@ -441,11 +449,19 @@ async function handleMessage(userId, text, session, meta = {}) {
   // An official form was completed: send the issuing body's own PDF, filled in
   if (officialForm) {
     try {
-      const out = await fillForm(getForm(officialForm.formId), officialForm.answers, {
+      const spec = getForm(officialForm.formId);
+      const out = await fillForm(spec, officialForm.answers, {
         refCode: officialForm.refCode,
       });
+      // Keep an encrypted copy so they can ask for it again
+      let kept = false;
+      try {
+        kept = formStore.saveForm(userId, fs.readFileSync(out.path), { fileName: out.fileName, title: spec.title });
+      } catch (err) {
+        logError(err, { userId, event: "form_store_save" });
+      }
       return {
-        reply,
+        reply: kept ? `${reply}\n\n${getMessages(session.language).formKept(formStore.retentionDays())}` : reply,
         document: { path: out.path, mimetype: "application/pdf", fileName: out.fileName },
       };
     } catch (err) {
@@ -1796,6 +1812,27 @@ function resumeAfterFormFetch(userId, session) {
   const { reply, updates } = continueAfterFormFetch(session);
   updateSession(userId, updates);
   return reply;
+}
+
+/** MY FORM [n]: the nth newest saved form, as a document. */
+function resendSavedForm(userId, session, n) {
+  const msgs = getMessages(session.language);
+  let saved;
+  try {
+    saved = formStore.listForms(userId);
+  } catch (err) {
+    logError(err, { userId, event: "form_store_list" });
+    saved = [];
+  }
+  if (!saved.length) return { reply: msgs.myFormNone(formStore.retentionDays()) };
+  if (n < 1 || n > saved.length) return { reply: msgs.myFormMissing(saved.length) };
+  const out = formStore.exportForm(userId, n);
+  if (!out) return { reply: msgs.myFormNone(formStore.retentionDays()) };
+  logEvent("form_resent", { n });
+  return {
+    reply: msgs.myFormSent(out.title, out.savedAt, saved.length),
+    document: { path: out.path, mimetype: "application/pdf", fileName: out.fileName },
+  };
 }
 
 /** "FY 2024/2025" for a form whose cycle has ended, else null. */

@@ -58,7 +58,8 @@ The state message after the user's message tells you their profile, what's missi
 - For anything outside Faida's purpose, answer briefly if harmless, then bring it back to what Faida can do for them.
 
 # Commands users may type
-MENU, RESULTS, D1/D2 (details), A (apply), NEAREST, REMINDERS ON/OFF, PRIVACY, DELETE MY DATA, HELP. Mention them only when useful.`;
+MENU, RESULTS, D1/D2 (details), A (apply), NEAREST, REMINDERS ON/OFF, PRIVACY, DELETE MY DATA, HELP. Mention them only when useful.
+MY FORM (FOMU YANGU in Kiswahili) sends a filled official form again; Faida keeps them for ${require("../lib/formstore").retentionDays()} days. If someone asks for a form they filled before, tell them to reply MY FORM.`;
 
 /** Formats today's date in Nairobi, e.g. "Thursday 23 October 2026". */
 function nairobiDate() {

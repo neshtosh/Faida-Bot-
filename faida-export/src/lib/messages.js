@@ -20,6 +20,8 @@ const PRIVACY_BODY_EN = () =>
 ` +
   `• You're saved under a code, not your phone number. Sensitive details are encrypted.
 ` +
+  `• Forms I fill for you are kept encrypted for ${require("./formstore").retentionDays()} days so you can get them again, then deleted.
+` +
   `• Our AI provider reads your messages so I can reply.
 ` +
   `• Type *PRIVACY* anytime to read this, or *DELETE MY DATA* to erase everything.
@@ -34,6 +36,8 @@ const PRIVACY_BODY_SW = () =>
   `• Zinatumika tu kukusaidia, na haziuzwi kamwe.
 ` +
   `• Umehifadhiwa kwa namba ya siri, si namba yako ya simu. Maelezo nyeti yamesimbwa.
+` +
+  `• Fomu ninazokujazia huhifadhiwa zikiwa zimesimbwa kwa siku ${require("./formstore").retentionDays()} ili uweze kuzipata tena, kisha hufutwa.
 ` +
   `• Mtoa huduma wetu wa AI husoma ujumbe wako ili niweze kukujibu.
 ` +
@@ -440,6 +444,17 @@ const MESSAGES_EN = {
 
   officialFormFailed: () =>
     `Sorry, I couldn't attach the filled form just now. Please start this application again in a little while.`,
+
+  formKept: (days) => `🗂️ I'll keep a copy for ${days} days in case you lose it: reply *MY FORM* anytime to get it again.`,
+
+  myFormSent: (title, savedAt, total) =>
+    `📄 Here's your *${title}* again (filled on ${new Date(savedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}).` +
+    (total > 1 ? `\n\nYou have ${total} saved forms. Reply *MY FORM 2*, *MY FORM 3*… for older ones.` : ""),
+
+  myFormNone: (days) =>
+    `I don't have any saved forms for you. I keep filled official forms for ${days} days after you complete them.`,
+
+  myFormMissing: (total) => `You have ${total} saved form${total === 1 ? "" : "s"}. Reply *MY FORM* for the newest${total > 1 ? `, up to *MY FORM ${total}*` : ""}.`,
 
   applyCompleteFooter: () =>
     `━━━━━━━━━━━━━━━━━━━━\n\n` +
@@ -848,6 +863,17 @@ const MESSAGES_SW = {
 
   officialFormFailed: () =>
     `Samahani, sikuweza kuambatisha fomu iliyojazwa sasa hivi. Tafadhali anza ombi hili tena baada ya muda mfupi.`,
+
+  formKept: (days) => `🗂️ Nitahifadhi nakala kwa siku ${days} ikiwa utaipoteza: jibu *FOMU YANGU* wakati wowote kuipata tena.`,
+
+  myFormSent: (title, savedAt, total) =>
+    `📄 Hii hapa tena fomu yako ya *${title}* (ilijazwa ${new Date(savedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}).` +
+    (total > 1 ? `\n\nUna fomu ${total} zilizohifadhiwa. Jibu *FOMU YANGU 2*, *FOMU YANGU 3*… kwa za zamani.` : ""),
+
+  myFormNone: (days) =>
+    `Sina fomu yoyote iliyohifadhiwa kwa ajili yako. Ninahifadhi fomu rasmi zilizojazwa kwa siku ${days} baada ya kuzikamilisha.`,
+
+  myFormMissing: (total) => `Una fomu ${total} zilizohifadhiwa. Jibu *FOMU YANGU* kwa ya hivi karibuni${total > 1 ? `, hadi *FOMU YANGU ${total}*` : ""}.`,
 
   applyCompleteFooter: () =>
     `━━━━━━━━━━━━━━━━━━━━\n\n` +

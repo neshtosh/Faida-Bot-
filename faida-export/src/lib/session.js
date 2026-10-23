@@ -315,6 +315,7 @@ function persistSession(userId, session) {
  */
 async function deleteUserData(userId) {
   sessions.delete(userId);
+  require("./formstore").deleteForms(userId);
   await (persistChains.get(userId) || Promise.resolve());
 
   const supabase = getSupabaseClient();
