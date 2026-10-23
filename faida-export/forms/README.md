@@ -30,20 +30,52 @@ changed PDF can't be filled at the wrong positions.
 
 ## Adding a form
 
-1. Download the official PDF from the body's own site.
-2. Draft the map with Claude:
+Mapping is automatic. Download the official PDF from the body's own site, then:
 
-   ```bash
-   node scripts/draft-form-spec.js <form.pdf> ngcdf-<place>-secondary ngcdf-bursary "<Constituency>" <source-url>
-   ```
+```bash
+node scripts/map-form.js <form.pdf> ngcdf-<place>-secondary ngcdf-bursary "<Constituency>" <source-url>
+```
 
-   It writes `forms/<id>/template.pdf`, `forms/<id>/spec.draft.json` and a
-   preview filled with sample answers in `data/form-previews/<id>.pdf`.
-3. **Check the preview page by page.** Fix any `x` / `y` in the draft that
-   misses its line or box. Placements are in PDF points from the bottom-left
-   of the page, and `y` is the text baseline.
-4. Check `validUntil`, `returnTo` (just the office name) and the Kiswahili.
-5. Rename `spec.draft.json` to `spec.json`. Only `spec.json` is live.
+It takes a minute or two (`src/forms/mapper.js`):
+
+1. **Measure.** `src/forms/geometry.js` finds every blank on the form
+   (dotted lines, underlines, tick boxes, brackets, empty table cells) and its
+   exact position.
+2. **Draft.** Claude reads the form, writes the questions (English and
+   Kiswahili) and says which blank each answer goes in. Positions come from
+   the measured blank, not from Claude's estimate.
+3. **Check.** `src/forms/checks.js` measures the map: no answer on top of
+   printed text, every required question written somewhere, ticks inside
+   boxes, nothing off the page. An answer sitting on its own label is moved
+   off it automatically.
+4. **Look.** The form is filled with fictional answers and rendered, and
+   Claude checks the pages and fixes anything that's off. Steps 3–4 repeat up
+   to three times.
+5. **Publish or hold.**
+   - Clean checks and a confident visual pass: it's saved as `spec.json` and
+     is live.
+   - Anything else (including scanned forms, which can't be measured): it's
+     held as `spec.draft.json`, with the reasons in `mapping.json`.
+
+     Look at the preview in `data/form-previews/<id>.pdf` and, if it's right,
+     approve it with:
+
+     ```bash
+     node scripts/map-form.js --approve <id>
+     ```
+
+Either way, `mapping.json` records each round, the model and token use.
+Restart the bot (`pm2 restart faida`) to load new forms.
+
+If the PDF hasn't changed since the live map was made, the script does
+nothing; pass `--force` to map it again.
+
+To measure the mapper against a map you trust (e.g. after changing the
+model or prompts):
+
+```bash
+node scripts/compare-form-specs.js forms/<id>/spec.json <other>/spec.json
+```
 
 ## Spec reference
 
@@ -56,7 +88,7 @@ changed PDF can't be filled at the wrong positions.
 | `returnTo` | Where to hand it in (`en`, `sw`) |
 | `questions[]` | `key`, `type` (`text`, `choice`, `money`, `number`, `phone`, `kenyanId`, `date`), `options`, `optional`, `askIf` (`"key"` or `"key=value"`), `noneIf`, `label.en`, `label.sw` |
 | `computed` | Derived values, e.g. `"balance": "totalFees - feesPaid"` |
-| `placements[]` | `page`, `x`, `y`, then either `key` (with optional `maxWidth`, `format`: `money`/`upper`/`title`, `size`, `default`) or `tick: { key, equals }` |
+| `placements[]` | `page`, `x`, `y` (PDF points from the bottom-left; `y` is the baseline), then either `key` (with optional `maxWidth`, `format`: `money`/`upper`/`title`, `size`, `default`) or `tick: { key, equals }`. `slot` is the measured blank it was placed on |
 | `leaveBlank[]` | What Faida doesn't fill, and who completes it |
 | `documents[]` | Attachments the form asks for |
 

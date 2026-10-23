@@ -57,9 +57,10 @@ function fitText(font, text, size, maxWidth) {
 }
 
 /**
- * Fills a form. Returns { path, fileName, filled, skipped }.
+ * Fills a form. Returns { path, fileName, filled, skipped }, or { bytes, filled,
+ * skipped } with bytesOnly (previews and checks, nothing written to disk).
  */
-async function fillForm(spec, answers, { refCode = "" } = {}) {
+async function fillForm(spec, answers, { refCode = "", bytesOnly = false } = {}) {
   const pdf = await PDFDocument.load(fs.readFileSync(spec.templatePath));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -94,6 +95,7 @@ async function fillForm(spec, answers, { refCode = "" } = {}) {
   pdf.setTitle(spec.title);
   pdf.setProducer("Faida");
   const bytes = await pdf.save();
+  if (bytesOnly) return { bytes, filled, skipped };
 
   if (!fs.existsSync(EXPORT_DIR)) fs.mkdirSync(EXPORT_DIR, { recursive: true });
   const safeRef = (refCode || "form").replace(/[^\w-]/g, "");
@@ -103,4 +105,4 @@ async function fillForm(spec, answers, { refCode = "" } = {}) {
   return { path: outPath, fileName, filled, skipped };
 }
 
-module.exports = { fillForm, computeValues, formatValue };
+module.exports = { fillForm, computeValues, formatValue, fitText, DEFAULT_SIZE };

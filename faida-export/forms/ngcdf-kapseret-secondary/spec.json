@@ -481,10 +481,10 @@
     },
     {
       "page": 2,
-      "x": 143,
+      "x": 146.5,
       "y": 611,
       "key": "motherName",
-      "maxWidth": 190,
+      "maxWidth": 186,
       "format": "upper"
     },
     {
@@ -504,10 +504,10 @@
     },
     {
       "page": 2,
-      "x": 341,
+      "x": 348.6,
       "y": 597,
       "key": "motherOccupation",
-      "maxWidth": 158,
+      "maxWidth": 150,
       "format": "upper"
     },
     {
@@ -551,10 +551,10 @@
     },
     {
       "page": 2,
-      "x": 227,
+      "x": 231.4,
       "y": 332,
       "key": "parentName",
-      "maxWidth": 164,
+      "maxWidth": 160,
       "format": "upper"
     }
   ],

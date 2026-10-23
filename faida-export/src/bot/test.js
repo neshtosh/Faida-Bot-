@@ -946,6 +946,67 @@ async function runFlowTests() {
     expect(masked.includes("jane@example.com")).toBe(false);
     expect(maskPii("I am 25 years old")).toBe("I am 25 years old");
   });
+
+  // ── Automatic form mapping: measuring and checking (no API calls) ──
+  const fs = require("fs");
+  const { analyseForm } = require("../forms/geometry");
+  const { checkSpec, nudgeOffLabels } = require("../forms/checks");
+  const { resolvePlacement } = require("../forms/mapper");
+  const { loadForms, getForm } = require("../forms/registry");
+  const formSample = (spec) =>
+    Object.fromEntries(spec.questions.map((q) => [q.key, { choice: (q.options || [])[0], money: "45000", number: "3", phone: "0712345678", kenyanId: "12345678", date: "14/03/2009" }[q.type] || "Wanjiru Akinyi Otieno"]));
+
+  await test("Form mapping: the live forms pass the measured checks", async () => {
+    for (const f of loadForms()) {
+      const pages = await analyseForm(fs.readFileSync(f.templatePath));
+      const errors = (await checkSpec(f, pages, formSample(f))).filter((i) => i.level === "error");
+      expect(errors.map((e) => e.message).join("; ")).toBe("");
+    }
+  });
+
+  await test("Form mapping: measured blanks line up with hand-checked positions", async () => {
+    const form = getForm("ngcdf-kabondo-kasipul-secondary");
+    const pages = await analyseForm(fs.readFileSync(form.templatePath));
+    const slots = new Map(pages.flatMap((pg) => pg.slots.map((s) => [s.id, s])));
+    // The NG-CDF amount cell and the "Parent" tick box on page 2
+    const amount = form.placements.find((p) => p.key === "prevNgcdfAmount");
+    const cell = [...slots.values()].find((s) => s.page === 2 && Math.abs(s.x - amount.x) < 4 && Math.abs(s.y - amount.y) < 4);
+    expect(!!cell).toBe(true);
+    const parent = form.placements.find((p) => p.tick?.equals === "parent");
+    const box = [...slots.values()].find((s) => s.page === 2 && s.kind === "box" && Math.abs(s.x - (parent.x + 3.65)) < 4 && Math.abs(s.y - parent.y) < 4);
+    const resolved = resolvePlacement({ slot: box.id, tickKey: "paidBy", tickEquals: "parent" }, slots);
+    expect(Math.abs(resolved.x - parent.x) < 4 && Math.abs(resolved.y - parent.y) < 4).toBe(true);
+  });
+
+  await test("Form mapping: an answer written over its label is caught, then moved off it", async () => {
+    const form = JSON.parse(JSON.stringify(getForm("ngcdf-kapseret-secondary")));
+    const pages = await analyseForm(fs.readFileSync(form.templatePath));
+    const p = form.placements.find((x) => x.key === "motherOccupation");
+    p.x -= 8;
+    const sample = formSample(form);
+    const before = await checkSpec(form, pages, sample);
+    expect(before.some((i) => i.code === "overlaps-text")).toBe(true);
+    expect(await nudgeOffLabels(form, pages, sample)).toBe(1);
+    const after = await checkSpec(form, pages, sample);
+    expect(after.some((i) => i.code === "overlaps-text")).toBe(false);
+  });
+
+  await test("Form discovery: constituency names map to NG-CDF site names", () => {
+    const { siteSlugs } = require("../forms/discover");
+    expect(siteSlugs("Kabondo Kasipul Constituency").join(",")).toBe("kabondo-kasipul,kabondokasipul");
+    expect(siteSlugs("NG-CDF Kapseret").join(",")).toBe("kapseret");
+    expect(siteSlugs("").length).toBe(0);
+  });
+
+  await test("Form mapping: unknown keys and unplaced questions block publishing", async () => {
+    const form = JSON.parse(JSON.stringify(getForm("ngcdf-kapseret-secondary")));
+    const pages = await analyseForm(fs.readFileSync(form.templatePath));
+    form.placements = form.placements.filter((x) => x.key !== "studentName");
+    form.placements.push({ page: 1, x: 300, y: 20, key: "madeUpKey" });
+    const codes = (await checkSpec(form, pages, formSample(form))).map((i) => i.code);
+    expect(codes.includes("unknown-key")).toBe(true);
+    expect(codes.includes("unplaced")).toBe(true);
+  });
 }
 
 test("Keyword scoring boosts youth-related grants", () => {
