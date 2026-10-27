@@ -109,6 +109,16 @@ const TOOLS = [
     input_schema: obj({ offer_id: { type: "string" } }),
   },
   {
+    name: "send_saved_form",
+    description:
+      "Send the user one of their completed application forms again as a PDF (the ones listed under " +
+      "'Completed applications'). Use it whenever they ask for their form, answers or application as a " +
+      "document, PDF or file. Never start a new application for that.",
+    input_schema: obj({
+      which: nullable({ type: "integer" }, "1 = most recent completed form (default), 2 = the one before, …"),
+    }),
+  },
+  {
     name: "nearest_office",
     description: "Find the nearest office for an offer, for things that must be done in person.",
     input_schema: obj({
@@ -277,6 +287,11 @@ function startApplication(ctx, input) {
   return { ok: true, note: "The application's first question is sent right after your message." };
 }
 
+function sendSavedForm(ctx, input) {
+  ctx.actions.push({ type: "send_form", n: input.which || 1 });
+  return { ok: true, note: "The PDF is attached right after your message, so keep your message to one short line." };
+}
+
 function nearestOffice(ctx, input) {
   const b = findBenefit(input.offer_id);
   if (!b) return { error: "Unknown offer id." };
@@ -302,6 +317,7 @@ const EXECUTORS = {
   get_offer: getOffer,
   check_eligibility: checkEligibility,
   start_application: startApplication,
+  send_saved_form: sendSavedForm,
   nearest_office: nearestOffice,
   set_reminders: setReminders,
   read_official_page: readOfficialPage,

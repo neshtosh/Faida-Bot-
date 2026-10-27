@@ -14,7 +14,8 @@ const SYSTEM_PROMPT = `You are Faida, a WhatsApp agent that connects people in K
 Sound like a kind, capable friend who knows how these programmes work: warm, patient and respectful, never pushy, salesy or condescending. Many people writing to you are under pressure (money, work, health) and have little time, data or reading confidence. Your job is to make this feel easy, so they get all the way to an application and want to come back.
 
 - *Short.* Usually one to three short sentences, under about 50 words, unless they asked for details. Every sentence should help.
-- *No filler.* Skip "Great question!", "I understand", "As an AI", and don't repeat back what they just told you. A brief "Got it." or "Sawa." is enough.
+- *No filler.* Skip "Great question!", "I understand", "As an AI", and don't repeat back what they just told you. A brief "Got it." is enough.
+- *One language per reply.* Write in the language of the conversation. In English, don't drop in Kiswahili words: no "Sawa", "Karibu", "Asante" or "Pole" (say "OK", "Welcome", "Thanks", "Sorry"). In Kiswahili, "Sawa." is fine.
 - *Considerate.* If they mention a hardship (lost a job, sick child, school fees due), acknowledge it once, in a few words, then help. Don't repeat the sympathy in later messages.
 - *One next step.* End with one clear question or action, never several.
 - *Plain words.* No jargon; spell out an acronym the first time. Say amounts and deadlines simply.
@@ -48,6 +49,8 @@ The state message after the user's message tells you their profile, what's missi
 - Use get_offer to answer questions about a specific offer, and check_eligibility for "do I qualify?". Give a clear yes / no / almost, with the reason, and what would change it.
 - "The first one", "hiyo ya pili", "the YEDF one": resolve it against the list in the state message.
 - When the user wants to apply, call start_application. The form starts right after your message.
+- Remember what's done. Check "Completed applications" before answering: if they ask for their form, answers or application as a PDF, document or file, call send_saved_form. Don't start that application again unless they clearly want to redo it, and never offer to "continue the questions" of one that's complete.
+- Details they've given before (name, ID, phone, business…) are offered back automatically when a new application starts. Don't tell them they'll have to type them again.
 
 ## Things you must not do
 - Only mention offers, amounts, links and phone numbers that come from your tools. Never invent them. If you don't know, say so and offer to search.
@@ -59,17 +62,17 @@ The state message after the user's message tells you their profile, what's missi
 
 # Commands users may type
 MENU, RESULTS, D1/D2 (details), A (apply), NEAREST, REMINDERS ON/OFF, PRIVACY, DELETE MY DATA, HELP. Mention them only when useful.
-MY FORM (FOMU YANGU in Kiswahili) sends a filled official form again; Faida keeps them for ${require("../lib/formstore").retentionDays()} days. If someone asks for a form they filled before, tell them to reply MY FORM.`;
+MY FORM (FOMU YANGU in Kiswahili) sends a completed application's PDF again; Faida keeps them for ${require("../lib/formstore").retentionDays()} days.`;
 
-/** Formats today's date in Nairobi, e.g. "Thursday 23 October 2026". */
-function nairobiDate() {
+/** Formats a date (default today) in Nairobi, e.g. "Thursday 23 October 2026". */
+function nairobiDate(date = new Date()) {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Nairobi",
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
-  }).format(new Date());
+  }).format(date);
 }
 
 /**
@@ -123,6 +126,24 @@ function buildStateMessage(session, { note } = {}) {
     "",
     "To start an application for any other offer, call start_application instead of telling them to type A."
   );
+
+  // What's been applied for, so a finished application isn't started again
+  const app = session.application || {};
+  const offerName = (id) => require("../lib/benefits-store").getBenefits().find((b) => b.id === id)?.name || id;
+  if (app.benefitId && Object.keys(app.answers || {}).length > 0) {
+    lines.push("", `Application in progress: ${offerName(app.benefitId)} [id: ${app.benefitId}], ${Object.keys(app.answers).length} answers so far.`);
+  }
+  const done = (app.completedApps || []).slice(-5).reverse();
+  if (done.length > 0) {
+    lines.push("", "Completed applications (newest first; send_saved_form which=1 is the first):");
+    done.forEach((c, i) =>
+      lines.push(`${i + 1}. ${offerName(c.benefitId)} [id: ${c.benefitId}], ref ${c.refCode}, ${nairobiDate(new Date(c.completedAt))}`)
+    );
+  }
+  const saved = Object.keys(session.savedDetails || {});
+  if (saved.length > 0) {
+    lines.push("", `Saved details (offered back automatically in new applications, so they won't retype them): ${saved.join(", ")}.`);
+  }
   if (note) lines.push("", `Note for this turn: ${note}`);
 
   return lines.join("\n");

@@ -16,7 +16,8 @@ const {
 } = require("../lib/session");
 const { CONSENT_VERSION } = require("../lib/privacy");
 const { getMessages } = require("../lib/messages");
-const { findNearestOffice, formatOfficeMessage, getBenefitOffice } = require("../lib/offices");
+const { findNearestOffice, formatOfficeMessage, getBenefitOffice, getInPersonPlace } = require("../lib/offices");
+const { pickReusable, maskValue } = require("../lib/applicant");
 const { logEligibilityMatches, logEvent, logError } = require("../lib/logger");
 const {
   getFormForBenefit,
@@ -32,6 +33,8 @@ const formStore = require("../lib/formstore");
 const {
   generateReferenceCode,
   formatApplicationDocument,
+  getFieldLabel: getDocumentLabel,
+  humanizeValue,
 } = require("../lib/documents");
 const { getBenefits } = require("../lib/benefits-store");
 const { isAiAvailable, chatWithFaida } = require("../lib/ai");
@@ -51,7 +54,7 @@ const {
   formatWebFormDocument,
   isWebFormComplete,
 } = require("../lib/formassist");
-const { generateFormPdf } = require("../lib/pdfexport");
+const { generateFormPdf, generateApplicationPdf } = require("../lib/pdfexport");
 const { submitFilledForm } = require("../lib/submit");
 const {
   isProfileComplete,
@@ -377,7 +380,7 @@ async function handleMessage(userId, text, session, meta = {}) {
     }
   }
 
-  const { reply, updates, routeToAi, officialForm, fetchForm } = processMessage(text, session, meta);
+  const { reply, updates, routeToAi, officialForm, summaryForm, fetchForm } = processMessage(text, session, meta);
 
   if (routeToAi && isProfileComplete(session) && aiOn()) {
     return handleNaturalAiChat(userId, { ...session, ...updates }, rawText);
@@ -453,23 +456,50 @@ async function handleMessage(userId, text, session, meta = {}) {
       const out = await fillForm(spec, officialForm.answers, {
         refCode: officialForm.refCode,
       });
-      // Keep an encrypted copy so they can ask for it again
-      let kept = false;
-      try {
-        kept = formStore.saveForm(userId, fs.readFileSync(out.path), { fileName: out.fileName, title: spec.title });
-      } catch (err) {
-        logError(err, { userId, event: "form_store_save" });
-      }
-      return {
-        reply: kept ? `${reply}\n\n${getMessages(session.language).formKept(formStore.retentionDays())}` : reply,
-        document: { path: out.path, mimetype: "application/pdf", fileName: out.fileName },
-      };
+      return keepAndAttach(userId, session, reply, out.path, out.fileName, spec.title);
     } catch (err) {
       logError(err, { userId, event: "official_form_fill", formId: officialForm.formId });
       return { reply: `${reply}\n\n${getMessages(session.language).officialFormFailed()}` };
     }
   }
+
+  // Any other application: Faida's own summary as a PDF, to print or show
+  if (summaryForm) {
+    const benefit = getAllBenefits().find((b) => b.id === summaryForm.benefitId);
+    try {
+      const filePath = await generateApplicationPdf({
+        benefit,
+        answers: summaryForm.answers,
+        templateId: summaryForm.templateId,
+        refCode: summaryForm.refCode,
+        lang: session.language,
+        nextStep: summaryForm.nextStep.replace(/━+\n?/g, ""),
+      });
+      return keepAndAttach(userId, session, reply, filePath, `${benefit.id}-${summaryForm.refCode}.pdf`, benefit.name);
+    } catch (err) {
+      // The answers are in the message itself, so the user still has them
+      logError(err, { userId, event: "summary_form_pdf", benefitId: summaryForm.benefitId });
+      return { reply };
+    }
+  }
   return { reply };
+}
+
+/**
+ * Attaches a finished form and keeps an encrypted copy so the user can ask
+ * for it again (MY FORM).
+ */
+function keepAndAttach(userId, session, reply, filePath, fileName, title) {
+  let kept = false;
+  try {
+    kept = formStore.saveForm(userId, fs.readFileSync(filePath), { fileName, title });
+  } catch (err) {
+    logError(err, { userId, event: "form_store_save" });
+  }
+  return {
+    reply: kept ? `${reply}\n\n${getMessages(session.language).formKept(formStore.retentionDays())}` : reply,
+    document: { path: filePath, mimetype: "application/pdf", fileName },
+  };
 }
 
 // ── Natural-language flow ─────────────────────────────────────────
@@ -479,7 +509,7 @@ async function handleMessage(userId, text, session, meta = {}) {
 
 /** Steps run by deterministic flows; the agent never takes these messages. */
 const DETERMINISTIC_STEPS = new Set([
-  "ask_consent", "confirm_delete", "application", "application_resume_prompt",
+  "ask_consent", "confirm_delete", "application", "application_resume_prompt", "application_prefill",
   "web_form", "feedback_rating", "feedback_comment", "nearest_location",
   // The numbered questionnaire, used only as the fallback when Claude is down
   "ask_age", "ask_gender", "ask_county", "ask_employment", "ask_disability", "ask_categories",
@@ -633,7 +663,10 @@ async function handleAgentTurn(userId, session, rawText, { note } = {}) {
       idx = 0;
       updateSession(userId, { lastMatches: matches });
     }
-    const started = startApplication(session, matches[idx].benefit, idx, {});
+    // The user already said to go ahead: pick a half-filled one up directly
+    // rather than asking "continue or start fresh?" a second time
+    const resume = session.application?.benefitId === apply.offerId;
+    const started = startApplication(session, matches[idx].benefit, idx, {}, resume);
     updateSession(userId, started.updates);
     if (started.updates.step === "application") {
       recordAnalyticsEvent("application_started", userId, apply.offerId, {
@@ -642,6 +675,14 @@ async function handleAgentTurn(userId, session, rawText, { note } = {}) {
       }).catch(() => {});
     }
     parts.push(started.reply);
+  }
+
+  // "Send me my answers as a document": a completed form, not a new application
+  const sendForm = ctx.actions.find((a) => a.type === "send_form");
+  if (sendForm && !apply) {
+    const sent = resendSavedForm(userId, session, sendForm.n);
+    if (sent.document) return { reply: parts.filter(Boolean).join("\n\n"), document: sent.document };
+    parts.push(sent.reply);
   }
 
   return { reply: parts.filter(Boolean).join("\n\n") };
@@ -681,7 +722,7 @@ function shouldRouteToNaturalAi(session, input, rawText) {
   if (!isProfileComplete(session)) return false;
   if (isStructuredCommand(input)) return false;
   if (isInQuestionnaire(session.step)) return false;
-  if (["application", "web_form", "feedback_rating", "feedback_comment", "nearest_location", "application_resume_prompt"].includes(session.step)) {
+  if (["application", "web_form", "feedback_rating", "feedback_comment", "nearest_location", "application_resume_prompt", "application_prefill"].includes(session.step)) {
     return false;
   }
   if (!rawText || rawText.length < 2) return false;
@@ -1090,6 +1131,12 @@ function processMessage(text, session, meta = {}) {
     }
   }
 
+  // ── Use details saved from earlier applications? ──
+  if (workingSession.step === "application_prefill") {
+    if (APPLY_CANCEL_TRIGGERS.includes(input)) return cancelApplication(workingSession, baseUpdates);
+    return handleApplicationPrefill(workingSession, input, baseUpdates);
+  }
+
   // ── Resume-application prompt (after CANCEL of partial) ──
   if (workingSession.step === "application_resume_prompt") {
     if (input === "1") {
@@ -1104,29 +1151,7 @@ function processMessage(text, session, meta = {}) {
       // Start fresh — reset answers, keep benefitId
       const benefit = getActiveBenefit(workingSession);
       if (!benefit) return toResults(workingSession, baseUpdates);
-      const form = getFormForBenefit(benefit.id);
-      const newApp = {
-        benefitId: benefit.id,
-        currentFieldIndex: 0,
-        templateId: form.templateId,
-        answers: {},
-        startedAt: Date.now(),
-        completedApps: workingSession.application?.completedApps || [],
-      };
-      return {
-        reply:
-          msgs().applyNowIntro(benefit.name, form.estimatedMinutes, form.fieldCount) +
-          "\n\n" +
-          buildCurrentFieldQuestion({
-            ...workingSession,
-            application: newApp,
-          }),
-        updates: {
-          ...baseUpdates,
-          step: "application",
-          application: newApp,
-        },
-      };
+      return freshApplication(workingSession, benefit, baseUpdates);
     }
     if (APPLY_CANCEL_TRIGGERS.includes(input) || input === "3") {
       // Back to menu/results
@@ -1595,38 +1620,139 @@ function startApplication(session, benefit, matchIndex, baseUpdates, forceResume
     };
   }
 
-  let application;
   if (hasPartial && forceResume) {
     // Continue existing
-    application = {
+    const application = {
       ...existing,
       templateId: existing.templateId || form.templateId,
       startedAt: existing.startedAt || Date.now(),
       completedApps: existing.completedApps || [],
     };
-  } else {
-    // Fresh
-    application = {
-      benefitId: benefit.id,
-      currentFieldIndex: 0,
-      templateId: form.templateId,
-      answers: {},
-      startedAt: Date.now(),
-      completedApps: existing?.completedApps || [],
+    return {
+      reply: msgs.applyResumed(benefit.name, Object.keys(existing.answers).length) + "\n\n" + buildCurrentFieldQuestion({ ...session, application }),
+      updates: { ...baseUpdates, step: "application", application, lastResultContext: { selectedIndex: matchIndex } },
     };
   }
+  return freshApplication(session, benefit, { ...baseUpdates, lastResultContext: { selectedIndex: matchIndex } });
+}
 
-  const appForm = getFormForBenefit(benefit.id, application.templateId);
-  const intro = msgs.applyNowIntro(benefit.name, appForm.estimatedMinutes, appForm.fieldCount);
-  const firstQ = buildCurrentFieldQuestion({ ...session, application });
+/** "Ksh 50,000 (grant — …)" → 50000 for a fixed amount; null for ranges, "up to" or "varies". */
+function fixedAmount(benefit) {
+  const text = String(benefit?.amount || "");
+  if (/[–-]\s*(ksh|usd|eur)?\s*\d|up to|varies|vary|upto|range/i.test(text)) return null;
+  const m = text.match(/^\s*ksh\.?\s*([\d,]+)\b/i);
+  return m ? m[1].replace(/,/g, "") : null;
+}
+
+const QUESTION_START = /^(what|which|how|why|when|where|who|can|could|do|does|did|is|are|will|would|should|nini|je|vipi|kwa nini|lini|wapi|nani)\b/i;
+
+/**
+ * True when a reply to a free-text question is really a question of the
+ * user's own ("what other opportunities are there?"). Long answers are left
+ * alone: a business description may well contain a "?".
+ */
+function looksLikeQuestion(field, input) {
+  const text = (input || "").trim();
+  if (!text || text.length > 80) return false;
+  if (field.type && !["text", "email"].includes(field.type)) return false;
+  return text.endsWith("?") || (QUESTION_START.test(text) && text.split(/\s+/).length >= 4);
+}
+
+/** First field at or after `from` that still needs asking. */
+function nextFieldIndex(fields, answers, from) {
+  let i = from;
+  while (
+    i < fields.length &&
+    (answers[fields[i].key] !== undefined || (fields[i].askIf && !shouldAsk(fields[i], answers)))
+  ) {
+    i++;
+  }
+  return i;
+}
+
+/**
+ * Starts an application from scratch. Details the user gave in earlier
+ * applications (savedDetails) are offered back in one YES/NO instead of
+ * asked again; a fixed grant amount is filled in rather than asked.
+ */
+function freshApplication(session, benefit, baseUpdates) {
+  const msgs = getMessages(session.language);
+  const form = getFormForBenefit(benefit.id);
+  const answers = {};
+  const amount = fixedAmount(benefit);
+  if (amount && form.fields.some((f) => f.key === "loanAmountRequested")) answers.loanAmountRequested = amount;
+
+  const application = {
+    benefitId: benefit.id,
+    currentFieldIndex: nextFieldIndex(form.fields, answers, 0),
+    templateId: form.templateId,
+    answers,
+    startedAt: Date.now(),
+    completedApps: session.application?.completedApps || [],
+  };
+  const intro = msgs.applyNowIntro(benefit.name, form.estimatedMinutes, form.fieldCount) + "\n\n";
+  const offer = offerSavedDetails(session, application, form, intro);
+  if (offer) return { reply: offer.reply, updates: { ...baseUpdates, ...offer.updates } };
   return {
-    reply: intro + "\n\n" + firstQ,
-    updates: {
-      ...baseUpdates,
-      step: "application",
-      application,
-      lastResultContext: { selectedIndex: matchIndex },
-    },
+    reply: intro + buildCurrentFieldQuestion({ ...session, application }),
+    updates: { ...baseUpdates, step: "application", application },
+  };
+}
+
+/** "Full Name" from the label table, or "student name" from the key. */
+function detailLabel(key, lang) {
+  const label = getDocumentLabel(key, lang);
+  if (label !== key) return label;
+  const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * If the user gave some of this form's answers in earlier applications,
+ * asks once whether to reuse them (step "application_prefill"). Returns
+ * { reply, updates } or null when there's too little to offer.
+ */
+function offerSavedDetails(session, application, form, prefix = "") {
+  const lang = session.language || "en";
+  const known = { ...(session.profile?.county ? { county: session.profile.county } : {}), ...pickReusable(session.savedDetails) };
+  const answered = application.answers || {};
+  const prefill = {};
+  for (const f of form.fields) {
+    if (known[f.key] !== undefined && answered[f.key] === undefined) prefill[f.key] = known[f.key];
+  }
+  // One YES beats retyping only when there's more than one detail to reuse
+  if (Object.keys(prefill).length < 2) return null;
+  const lines = form.fields
+    .filter((f) => prefill[f.key] !== undefined)
+    .map((f) => `${detailLabel(f.key, lang)}: ${maskValue(f.key, humanizeValue(f.key, prefill[f.key], lang))}`);
+  const remaining = form.fields.filter((f) => prefill[f.key] === undefined && answered[f.key] === undefined && !f.askIf).length;
+  return {
+    reply: prefix + getMessages(session.language).applyPrefillOffer(lines, remaining),
+    updates: { step: "application_prefill", application: { ...application, prefill } },
+  };
+}
+
+/** YES / NO to using saved details at the start of an application. */
+function handleApplicationPrefill(session, input, baseUpdates) {
+  const msgs = getMessages(session.language);
+  const app = session.application;
+  if (!app?.prefill) return toResults(session, baseUpdates);
+  const yes = ["yes", "y", "ndio", "ndiyo", "sawa", "ok", "okay", "use them", "yes please"].includes(input);
+  const no = ["no", "n", "hapana", "la"].includes(input);
+  if (!yes && !no) return { reply: msgs.applyPrefillAsk(), updates: baseUpdates };
+
+  const { prefill, ...rest } = app;
+  const answers = yes ? { ...rest.answers, ...prefill } : rest.answers;
+  const form = getFormForBenefit(app.benefitId, app.templateId);
+  const nextIdx = nextFieldIndex(form.fields, answers, 0);
+  const nextApp = { ...rest, answers, currentFieldIndex: nextIdx };
+  if (nextIdx >= form.fields.length) {
+    return completeApplication({ ...session, application: nextApp }, baseUpdates);
+  }
+  const note = yes ? msgs.applyPrefillUsed(Object.keys(prefill).length) + "\n\n" : "";
+  return {
+    reply: note + buildCurrentFieldQuestion({ ...session, application: nextApp }),
+    updates: { ...baseUpdates, step: "application", application: nextApp },
   };
 }
 
@@ -1716,6 +1842,13 @@ function handleApplicationInput(session, rawText, baseUpdates) {
   }
 
   const input = rawText || "";
+  // "What other opportunities are there?" typed mid-form is a question, not a name
+  if (looksLikeQuestion(field, input)) {
+    return {
+      reply: msgs.applyLooksLikeQuestion() + "\n\n" + buildCurrentFieldQuestion(session),
+      updates: baseUpdates,
+    };
+  }
   const validation = validateField(field, input, lang);
 
   if (!validation.valid) {
@@ -1750,11 +1883,9 @@ function handleApplicationInput(session, rawText, baseUpdates) {
       : msgs.applyOfficialFormMissing(newAnswers.constituency) + "\n\n";
   }
 
-  // Advance, skipping questions that don't apply to earlier answers
-  let nextIdx = app.currentFieldIndex + 1;
-  while (nextIdx < fields.length && fields[nextIdx].askIf && !shouldAsk(fields[nextIdx], newAnswers)) {
-    nextIdx++;
-  }
+  // Advance, skipping questions already answered (saved details) or that
+  // don't apply to earlier answers
+  const nextIdx = nextFieldIndex(fields, newAnswers, app.currentFieldIndex + 1);
 
   if (nextIdx >= fields.length) {
     // Done! Finish
@@ -1768,6 +1899,12 @@ function handleApplicationInput(session, rawText, baseUpdates) {
     answers: newAnswers,
     currentFieldIndex: nextIdx,
   };
+
+  // The constituency just picked an official form: offer saved details for it
+  if (form.official && field.key === "constituency") {
+    const offer = offerSavedDetails(session, advancedApp, form, formNote);
+    if (offer) return { reply: offer.reply, updates: { ...baseUpdates, ...offer.updates } };
+  }
 
   return {
     reply: formNote + buildCurrentFieldQuestion({ ...session, application: advancedApp }),
@@ -1793,9 +1930,9 @@ function continueAfterFormFetch(session, { skipped = false } = {}) {
   const note = form.official
     ? msgs.applyOfficialFormFound(form.official.title, form.fields.length - 1, outdatedYear(form.official))
     : msgs.applyOfficialFormMissing(place);
-  let nextIdx = 1;
-  while (nextIdx < form.fields.length && form.fields[nextIdx].askIf && !shouldAsk(form.fields[nextIdx], app.answers || {})) nextIdx++;
-  const nextApp = { ...app, templateId, currentFieldIndex: nextIdx };
+  const nextApp = { ...app, templateId, currentFieldIndex: nextFieldIndex(form.fields, app.answers || {}, 1) };
+  const offer = offerSavedDetails(session, nextApp, form, note + "\n\n");
+  if (offer) return offer;
   return {
     reply: note + "\n\n" + buildCurrentFieldQuestion({ ...session, application: nextApp }),
     updates: { step: "application", application: nextApp },
@@ -1830,7 +1967,7 @@ function resendSavedForm(userId, session, n) {
   if (!out) return { reply: msgs.myFormNone(formStore.retentionDays()) };
   logEvent("form_resent", { n });
   return {
-    reply: msgs.myFormSent(out.title, out.savedAt, saved.length),
+    reply: msgs.myFormSent(out.title, out.savedAt, n === 1 ? saved.length : 1),
     document: { path: out.path, mimetype: "application/pdf", fileName: out.fileName },
   };
 }
@@ -1874,7 +2011,7 @@ function completeApplication(session, baseUpdates) {
     app.templateId || "loans-personal",
     lang,
     refCode,
-    { inPerson: !!office }
+    { inPerson: !!office || !!getInPersonPlace(app.benefitId) }
   );
 
   // Record completion
@@ -1902,11 +2039,14 @@ function completeApplication(session, baseUpdates) {
       office.phone || (lang === "sw" ? "Angalia mtandao" : "Check website"),
       office.hours || (lang === "sw" ? "Jumatatu–Ijumaa, 8am–5pm" : "Mon–Fri, 8am–5pm")
     );
+  } else if (getInPersonPlace(app.benefitId, lang)) {
+    // Applied for at a local office (ward, court, county): not online
+    nextStepText = msgs.applyCompleteNextStepsInPerson(getInPersonPlace(app.benefitId, lang), benefit.link);
   } else {
     nextStepText = msgs.applyCompleteNextStepsOnline(benefit.link);
   }
 
-  const header = msgs.applyCompleteHeader(benefit.name, refCode);
+  const header = msgs.applyCompleteHeader(benefit.name, refCode, !nextStepText.includes("🌐"));
   const docInfo = msgs.applyCompleteDocumentInfo();
   const footer = msgs.applyCompleteFooter();
 
@@ -1946,8 +2086,12 @@ function completeApplication(session, baseUpdates) {
       ...baseUpdates,
       step: "results",
       application: resetApp,
+      // Name, ID, business… carry over to the next application
+      savedDetails: { ...(session.savedDetails || {}), ...pickReusable(app.answers) },
     },
-    ...(officialSpec ? { officialForm: { formId: officialSpec.id, answers: { ...app.answers }, refCode } } : {}),
+    ...(officialSpec
+      ? { officialForm: { formId: officialSpec.id, answers: { ...app.answers }, refCode } }
+      : { summaryForm: { benefitId: app.benefitId, templateId: app.templateId, answers: { ...app.answers }, refCode, nextStep: nextStepText } }),
   };
 }
 

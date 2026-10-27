@@ -20,7 +20,7 @@ const PRIVACY_BODY_EN = () =>
 ` +
   `• You're saved under a code, not your phone number. Sensitive details are encrypted.
 ` +
-  `• Forms I fill for you are kept encrypted for ${require("./formstore").retentionDays()} days so you can get them again, then deleted.
+  `• Details you give when applying (like your ID) are saved encrypted so you don't have to type them again. Forms I fill for you are kept for ${require("./formstore").retentionDays()} days so you can get them again, then deleted.
 ` +
   `• Our AI provider reads your messages so I can reply.
 ` +
@@ -37,7 +37,7 @@ const PRIVACY_BODY_SW = () =>
 ` +
   `• Umehifadhiwa kwa namba ya siri, si namba yako ya simu. Maelezo nyeti yamesimbwa.
 ` +
-  `• Fomu ninazokujazia huhifadhiwa zikiwa zimesimbwa kwa siku ${require("./formstore").retentionDays()} ili uweze kuzipata tena, kisha hufutwa.
+  `• Maelezo unayotoa unapoomba (kama kitambulisho) huhifadhiwa yakiwa yamesimbwa ili usiyaandike tena. Fomu ninazokujazia huhifadhiwa kwa siku ${require("./formstore").retentionDays()} ili uweze kuzipata tena, kisha hufutwa.
 ` +
   `• Mtoa huduma wetu wa AI husoma ujumbe wako ili niweze kukujibu.
 ` +
@@ -380,16 +380,16 @@ const MESSAGES_EN = {
     `✅ Application saved. We've kept all your answers.\n\n` +
     `Reply *APPLY${resumeIndex ? ` ${resumeIndex}` : ""}* to resume this benefit, or *MENU* for more.`,
 
-  applyCompleteHeader: (benefitName, refCode) =>
+  applyCompleteHeader: (benefitName, refCode, atOffice = true) =>
     `🎉 *Application Ready!*\n\n` +
     `Thank you for completing your *${benefitName}* application.\n\n` +
     `Your reference code: *${refCode}*\n` +
-    `Save this code — you'll need it at the office.\n\n` +
+    (atOffice ? `Save this code — you'll need it at the office.\n\n` : `Save this code so you can find these answers again.\n\n`) +
     `━━━━━━━━━━━━━━━━━━━━\n`,
 
   applyCompleteDocumentInfo: () =>
     `📋 *Pre-filled Application Form*\n` +
-    `(Keep reading — this is your form. Screenshot or copy it!)\n\n`,
+    `(Your answers are below, and attached as a PDF to print or show.)\n\n`,
 
   applyCompleteNextStepsOffice: (officeName, address, phone, hours) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -404,6 +404,13 @@ const MESSAGES_EN = {
     `📱 *Next step: apply on your phone*\n\n` +
     `Dial ${dialCode}, or visit ${website}\n\n` +
     `Your answers above are ready to enter.`,
+
+  applyCompleteNextStepsInPerson: (place, website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🏢 *Next step: apply in person*\n\n` +
+    `Take your answers (the PDF below), your documents and this reference code to ${place}. ` +
+    `They'll give you their form to fill in: copy your answers across.` +
+    (website ? `\nMore information: ${website}` : ""),
 
   applyCompleteNextStepsOnline: (website) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -446,6 +453,22 @@ const MESSAGES_EN = {
     `Sorry, I couldn't attach the filled form just now. Please start this application again in a little while.`,
 
   formKept: (days) => `🗂️ I'll keep a copy for ${days} days in case you lose it: reply *MY FORM* anytime to get it again.`,
+
+  applyPrefillOffer: (lines, remaining) =>
+    `I already have these details from before:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\n` +
+    `Reply *YES* to use them` +
+    (remaining > 0 ? ` (then just ${remaining} new question${remaining === 1 ? "" : "s"})` : "") +
+    `, or *NO* to answer everything again.`,
+
+  applyPrefillAsk: () => `Please reply *YES* to use your saved details, or *NO* to answer each question again.`,
+
+  applyPrefillUsed: (count) => `Done: I've filled in ${count} answer${count === 1 ? "" : "s"} from before.`,
+
+  applyResumed: (benefitName, count) =>
+    `Picking up your *${benefitName}* application where you left off (${count} answer${count === 1 ? "" : "s"} saved). Type *BACK* to change the last one.`,
+
+  applyLooksLikeQuestion: () =>
+    `That looks like a question, so I haven't saved it as your answer. Type *CANCEL* to pause the form and ask me anything, or answer this:`,
 
   myFormSent: (title, savedAt, total) =>
     `📄 Here's your *${title}* again (filled on ${new Date(savedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}).` +
@@ -799,16 +822,16 @@ const MESSAGES_SW = {
     `✅ Maombi yamehifadhiwa. Majibu yako yote yamehifadhiwa.\n\n` +
     `Jibu *APPLY${resumeIndex ? ` ${resumeIndex}` : ""}* kuendelea na fursa hii, au *MENU* kwa chaguo zaidi.`,
 
-  applyCompleteHeader: (benefitName, refCode) =>
+  applyCompleteHeader: (benefitName, refCode, atOffice = true) =>
     `🎉 *Maombi Yamekuwa Tayari!*\n\n` +
     `Asante kwa kukamilisha maombi ya *${benefitName}*.\n\n` +
     `Msimbo wako wa kumbukumbu: *${refCode}*\n` +
-    `Hifadhi msimbo huu — utahitaji kwa ofisi.\n\n` +
+    (atOffice ? `Hifadhi msimbo huu — utahitaji kwa ofisi.\n\n` : `Hifadhi msimbo huu ili upate majibu haya tena.\n\n`) +
     `━━━━━━━━━━━━━━━━━━━━\n`,
 
   applyCompleteDocumentInfo: () =>
-    `📋 *Fomu ya Maombi Iliojwa Kisha*\n` +
-    `(Endelea kusoma — hii ndio fomu yako. Piga picha au nakala!)\n\n`,
+    `📋 *Fomu ya Maombi Iliyojazwa*\n` +
+    `(Majibu yako yako hapa chini, na yameambatishwa kama PDF ya kuchapisha au kuonyesha.)\n\n`,
 
   applyCompleteNextStepsOffice: (officeName, address, phone, hours) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -823,6 +846,13 @@ const MESSAGES_SW = {
     `📱 *Hatua inayofuata: omba kwenye simu yako*\n\n` +
     `Piga ${dialCode}, au tembelea ${website}\n\n` +
     `Majibu yako hapo juu yako tayari kuingiza.`,
+
+  applyCompleteNextStepsInPerson: (place, website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🏢 *Hatua inayofuata: omba ana kwa ana*\n\n` +
+    `Peleka majibu yako (PDF hapa chini), nyaraka zako na msimbo huu wa kumbukumbu ${place}. ` +
+    `Watakupa fomu yao ya kujaza: nakili majibu yako humo.` +
+    (website ? `\nMaelezo zaidi: ${website}` : ""),
 
   applyCompleteNextStepsOnline: (website) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -865,6 +895,22 @@ const MESSAGES_SW = {
     `Samahani, sikuweza kuambatisha fomu iliyojazwa sasa hivi. Tafadhali anza ombi hili tena baada ya muda mfupi.`,
 
   formKept: (days) => `🗂️ Nitahifadhi nakala kwa siku ${days} ikiwa utaipoteza: jibu *FOMU YANGU* wakati wowote kuipata tena.`,
+
+  applyPrefillOffer: (lines, remaining) =>
+    `Tayari nina maelezo haya kutoka awali:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\n` +
+    `Jibu *NDIO* kuyatumia` +
+    (remaining > 0 ? ` (kisha maswali ${remaining} mapya tu)` : "") +
+    `, au *HAPANA* kujibu yote upya.`,
+
+  applyPrefillAsk: () => `Tafadhali jibu *NDIO* kutumia maelezo yako yaliyohifadhiwa, au *HAPANA* kujibu kila swali upya.`,
+
+  applyPrefillUsed: (count) => `Tayari: nimejaza majibu ${count} kutoka awali.`,
+
+  applyResumed: (benefitName, count) =>
+    `Tunaendelea na maombi yako ya *${benefitName}* ulipoachia (majibu ${count} yamehifadhiwa). Andika *BACK* kubadilisha la mwisho.`,
+
+  applyLooksLikeQuestion: () =>
+    `Hilo linaonekana kama swali, kwa hivyo sijalihifadhi kama jibu lako. Andika *CANCEL* kusimamisha fomu na kuniuliza chochote, au jibu hili:`,
 
   myFormSent: (title, savedAt, total) =>
     `📄 Hii hapa tena fomu yako ya *${title}* (ilijazwa ${new Date(savedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}).` +

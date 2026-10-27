@@ -24,7 +24,10 @@ const PERSONAL_BASIC = [
     },
     placeholder: "e.g. John Kamau Mwangi",
     validate: (v) => {
-      if (!v || v.trim().length < 4) return { valid: false, error: "Please enter at least 2 names" };
+      const name = (v || "").trim();
+      // Letters, spaces, hyphens and apostrophes only: "Wanjiru Akinyi", "O'Brien"
+      if (!/^[\p{L}][\p{L}\s.'’-]*$/u.test(name)) return { valid: false, error: "Please enter your name as it is on your ID (letters only)" };
+      if (name.split(/\s+/).length < 2) return { valid: false, error: "Please enter at least 2 names" };
       return { valid: true };
     },
   },

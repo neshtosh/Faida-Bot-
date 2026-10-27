@@ -8,6 +8,7 @@ process.env.NODE_ENV = "test";
 process.env.FAIDA_AGENT = "off";
 // Saved forms go to a throwaway folder, removed when the run ends
 process.env.FAIDA_FORM_STORE_DIR = require("path").join(require("os").tmpdir(), `faida-test-forms-${process.pid}`);
+process.env.FAIDA_EXPORT_DIR = require("path").join(require("os").tmpdir(), `faida-test-exports-${process.pid}`);
 
 const fs = require("fs");
 
@@ -517,6 +518,140 @@ async function runFlowTests() {
     expect(last.includes("USSD")).toBe(false);
   });
 
+  const formStore = require("../lib/formstore");
+  const { deleteUserData } = require("../lib/session");
+  async function withKey(key, fn) {
+    const saved = [process.env.FAIDA_ENCRYPTION_KEY, process.env.REMINDER_ENCRYPTION_KEY];
+    if (key) process.env.FAIDA_ENCRYPTION_KEY = key;
+    else delete process.env.FAIDA_ENCRYPTION_KEY;
+    delete process.env.REMINDER_ENCRYPTION_KEY;
+    try {
+      await fn();
+    } finally {
+      [["FAIDA_ENCRYPTION_KEY", saved[0]], ["REMINDER_ENCRYPTION_KEY", saved[1]]].forEach(([k, v]) => {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      });
+    }
+  }
+
+  // ── Memory across applications (from a real chat that re-asked everything) ──
+
+  /** Completes Developpp, then opens the Ward SME Grant for the same user. */
+  async function secondApplication(id) {
+    await fillApplication(id, "developpp-ventures");
+    const sess = await getOrCreate(id);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ward-sme-grant"), score: 0, reasons: [] }];
+    sess.lastResultContext = null;
+    sess.messageTimestamps = [];
+    return replyText(await handleMessage(id, "A", await getOrCreate(id)));
+  }
+
+  await test("Memory: a second application offers the details already given, masked", async () => {
+    const id = "test-memory-offer";
+    const reply = await secondApplication(id);
+    expect(reply).toContain("I already have these details from before");
+    expect(reply).toContain("Full Name");
+    expect(reply.includes("12345678")).toBe(false); // ID shown masked
+    expect(reply).toContain("•••678");
+    expect((await getOrCreate(id)).step).toBe("application_prefill");
+  });
+
+  await test("Memory: YES reuses them and only the new questions are asked", async () => {
+    const id = "test-memory-yes";
+    await secondApplication(id);
+    const before = (await getOrCreate(id)).savedDetails;
+    const reply = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+    expect(reply).toContain("filled in");
+    const app = (await getOrCreate(id)).application;
+    expect(app.answers.fullName).toBe(before.fullName);
+    expect(app.answers.idNumber).toBe(before.idNumber);
+    const form = getFormForBenefit("ward-sme-grant");
+    const asked = form.fields[app.currentFieldIndex].key;
+    expect(["fullName", "idNumber", "phoneNumber", "businessName", "kraPin"].includes(asked)).toBe(false);
+  });
+
+  await test("Memory: NO asks every question again", async () => {
+    const id = "test-memory-no";
+    await secondApplication(id);
+    const reply = replyText(await handleMessage(id, "no", await getOrCreate(id)));
+    expect(reply).toContain("full name");
+    expect((await getOrCreate(id)).application.answers.fullName).toBe(undefined);
+  });
+
+  await test("Memory: saved details are stored encrypted", async () => {
+    await withKey("test-key", async () => {
+      const { sessionToRow } = require("../lib/session");
+      const row = sessionToRow("test-memory-enc", { step: "menu", profile: {}, savedDetails: { fullName: "Akinyi Wanjiru", idNumber: "87654321" } });
+      const stored = JSON.stringify(row);
+      expect(stored.includes("87654321")).toBe(false);
+      expect(stored.includes("Akinyi")).toBe(false);
+      expect(!!row.profile.__meta.detailsEnc).toBe(true);
+    });
+  });
+
+  await test("A fixed-amount grant fills in its amount instead of asking", async () => {
+    const id = "test-fixed-amount";
+    await secondApplication(id);
+    const app = (await getOrCreate(id)).application;
+    expect(app.answers.loanAmountRequested).toBe("50000");
+  });
+
+  await test("An in-person grant ends with where to take it, not 'apply online'", async () => {
+    const id = "test-in-person";
+    await secondApplication(id);
+    let last = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+    for (let i = 0; i < 20 && (await getOrCreate(id)).step === "application"; i++) {
+      const s = await getOrCreate(id);
+      const field = getFormForBenefit("ward-sme-grant").fields[s.application.currentFieldIndex];
+      const answer = [field.placeholder, "1", "skip", "0712345678"].find((v) => v && validateField(field, String(v), "en").valid) || "1";
+      last = replyText(await handleMessage(id, String(answer), s));
+    }
+    expect(last).toContain("apply in person");
+    expect(last).toContain("Ward Administrator");
+    expect(last.includes("apply online")).toBe(false);
+  });
+
+  await test("Every completed application comes with a PDF, and MY FORM sends it again", async () => {
+    const id = "test-summary-pdf";
+    await withKey("test-key", async () => {
+      try {
+        const sess = await onboard(id, ["27", "1", "Kiambu", "2", "2", "6"]);
+        sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "developpp-ventures"), score: 0, reasons: [] }];
+        sess.messageTimestamps = [];
+        await handleMessage(id, "A", await getOrCreate(id));
+        let result;
+        for (let i = 0; i < 30 && (await getOrCreate(id)).step === "application"; i++) {
+          const s = await getOrCreate(id);
+          const field = getFormForBenefit("developpp-ventures").fields[s.application.currentFieldIndex];
+          const answer = ["Akinyi Wanjiru Otieno", "12345678", "0712345678", "skip", "Test Ventures", "A012345678Z", "1", "18", "150000", "3"]
+            .find((v) => validateField(field, v, "en").valid) || "1";
+          result = await handleMessage(id, answer, s);
+        }
+        expect(result.document.fileName).toContain("developpp-ventures");
+        expect(fs.readFileSync(result.document.path).subarray(0, 5).toString()).toBe("%PDF-");
+        expect(result.reply).toContain("MY FORM");
+        const again = await handleMessage(id, "my form", await getOrCreate(id));
+        expect(again.document.fileName).toBe(result.document.fileName);
+      } finally {
+        formStore.deleteForms(id);
+      }
+    });
+  });
+
+  await test("A question typed instead of an answer isn't saved as the answer", async () => {
+    const id = "test-question-answer";
+    const sess = await onboard(id, ["27", "1", "Kiambu", "2", "2", "6"]);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "developpp-ventures"), score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const reply = replyText(await handleMessage(id, "What other opportunities are there for me?", await getOrCreate(id)));
+    expect(reply).toContain("looks like a question");
+    expect((await getOrCreate(id)).application.answers.fullName).toBe(undefined);
+    expect(replyText(await handleMessage(id, "Akinyi 2024", await getOrCreate(id)))).toContain("letters only");
+    expect((await getOrCreate(id)).application.answers.fullName).toBe(undefined);
+  });
+
   // ── Official paper forms ────────────────────────────────────────────
 
   const BURSARY_ANSWERS = {
@@ -667,23 +802,6 @@ async function runFlowTests() {
   });
 
   // ── Saved forms: MY FORM sends a filled form again ──
-  const formStore = require("../lib/formstore");
-  const { deleteUserData } = require("../lib/session");
-  async function withKey(key, fn) {
-    const saved = [process.env.FAIDA_ENCRYPTION_KEY, process.env.REMINDER_ENCRYPTION_KEY];
-    if (key) process.env.FAIDA_ENCRYPTION_KEY = key;
-    else delete process.env.FAIDA_ENCRYPTION_KEY;
-    delete process.env.REMINDER_ENCRYPTION_KEY;
-    try {
-      await fn();
-    } finally {
-      [["FAIDA_ENCRYPTION_KEY", saved[0]], ["REMINDER_ENCRYPTION_KEY", saved[1]]].forEach(([k, v]) => {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      });
-    }
-  }
-
   await test("Saved forms: a completed form is kept, encrypted, and MY FORM sends it again", async () => {
     const id = "test-myform";
     await withKey("test-key", async () => {
@@ -934,6 +1052,41 @@ async function runFlowTests() {
         expect(sess.application.benefitId).toBe(target.id);
       }
     );
+  });
+
+  await test("Agent: 'send my answers as a document' sends the completed form, not a new application", async () => {
+    const id = "test-agent-sendform";
+    await withKey("test-key", async () => {
+      try {
+        await fillApplication(id, "developpp-ventures");
+        const done = (await getOrCreate(id)).application.completedApps;
+        expect(done.length).toBe(1);
+        await withAgent([toolUse("send_saved_form", { which: null }), say("Here's your application as a PDF.")], async (fake) => {
+          const result = await handleMessage(id, "Can you send my answers to me in a document", await getOrCreate(id));
+          expect(result.reply).toContain("Here's your application");
+          expect(result.document.fileName).toContain("developpp-ventures");
+          // The model was told what's already done
+          expect(JSON.stringify(fake.calls[0].messages)).toContain(done[0].refCode);
+          expect((await getOrCreate(id)).step === "application").toBe(false);
+        });
+      } finally {
+        formStore.deleteForms(id);
+      }
+    });
+  });
+
+  await test("Agent: going ahead with a half-filled application resumes it without asking again", async () => {
+    const id = "test-agent-resume";
+    await fillApplication(id, "developpp-ventures", 3);
+    const sess = await getOrCreate(id);
+    expect(sess.step).toBe("application");
+    sess.step = "results"; // they wandered off to the list, then came back
+    await withAgent([toolUse("start_application", { offer_id: "developpp-ventures" }), say("Let's carry on.")], async () => {
+      const reply = replyText(await handleMessage(id, "Let us proceed", await getOrCreate(id)));
+      expect(reply).toContain("Picking up your");
+      expect(reply.includes("Start fresh")).toBe(false);
+      expect((await getOrCreate(id)).step).toBe("application");
+    });
   });
 
   await test("Agent: refusals and API errors leave the user a clear reply", async () => {
@@ -1216,6 +1369,7 @@ test("Profile completeness requires core fields", () => {
 
 runFlowTests().then(() => {
   fs.rmSync(process.env.FAIDA_FORM_STORE_DIR, { recursive: true, force: true });
+  fs.rmSync(process.env.FAIDA_EXPORT_DIR, { recursive: true, force: true });
   console.log("\n" + "─".repeat(50));
   console.log(`\n  Results: ${passed} passed, ${failed} failed`);
   if (failed === 0) {
