@@ -31,6 +31,7 @@ success, move on. If it errors, STOP — do not proceed to the next file.
 | 7    | [06_scraped_opportunities_rls_fix.sql](./06_scraped_opportunities_rls_fix.sql) | Service-role policy for the review queue |
 | 8    | [07_view_fixes.sql](./07_view_fixes.sql)           | Fixes two views, closes views to the public key    |
 | 9    | [08_reminder_contact.sql](./08_reminder_contact.sql) | Encrypted contact column for deadline reminders  |
+| 10   | [09_pilot.sql](./09_pilot.sql)                     | Partner pilot: organisations, staff, programmes, people, applications, sessions, cases, timeline, outbox (see `docs/PILOT.md`) |
 
 **Tip:** If SQL Editor shows "1 query run" with no errors, you're good. For
 `03_seed_benefits.sql` the output of the last block is a NOTICE with the

@@ -623,7 +623,204 @@ test("Profile completeness requires core fields", () => {
   expect(isProfileComplete({ profile: { age: 25 } })).toBe(false);
 });
 
-runFlowTests().then(() => {
+
+// ── Partner pilot (docs/PILOT.md) ────────────────────────────────────────
+
+async function runPilotTests() {
+  console.log("\n🤝 Partner Pilot Tests\n");
+  const os = require("os");
+  const path = require("path");
+  const fs = require("fs");
+  const prevKey = process.env.FAIDA_ENCRYPTION_KEY;
+  process.env.FAIDA_ENCRYPTION_KEY = "pilot-test-key";
+  const { createFileStore, setPilotStore } = require("../lib/pilot-store");
+  const { processOutbox, runPilotReminders, computeChecks, openCase } = require("../lib/pilot");
+  const { hashUserId, encryptString, decryptJson } = require("../lib/privacy");
+  const cloud = require("../lib/whatsapp-cloud");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "faida-pilot-"));
+  const store = createFileStore(path.join(dir, "store.json"));
+  setPilotStore(store);
+
+  const sent = [];
+  const channel = { sendTemplate: async (userId, name, lang, params, text) => sent.push({ userId, name, params, text }) };
+  const userId = "254700000001@s.whatsapp.net";
+  const say = async (text, meta = {}) => replyText(await handleMessage(userId, text, await getOrCreate(userId), meta));
+
+  const org = await store.insert("organisations", { name: "Kijani Trust" });
+  const programme = await store.insert("programmes", {
+    org_id: org.id, name: "Youth Tailoring Course", code: "YTC", status: "open",
+    eligibility: { minAge: 18, maxAge: 35, wards: ["Kolwa East"] },
+    questions: [
+      { key: "birth_year", label: { en: "What year were you born?" }, type: "number", required: true, standard: "birth_year" },
+      { key: "gender", label: { en: "Are you female or male?" }, type: "choice", options: ["Female", "Male", "Prefer not to say"], required: true, standard: "gender" },
+      { key: "ward", label: { en: "Which ward do you live in?" }, type: "text", required: true, standard: "ward" },
+      { key: "why", label: { en: "Why do you want to join?" }, type: "text", required: false },
+      { key: "id_photo", label: { en: "A photo of your ID" }, type: "photo", required: true },
+    ],
+  });
+  const person = await store.insert("people", {
+    org_id: org.id, user_id_hash: hashUserId(userId), name_enc: encryptString("Achieng"), phone_enc: encryptString("254700000001"),
+  });
+  let part = await store.insert("participations", { org_id: org.id, programme_id: programme.id, person_id: person.id });
+  createSession(userId);
+
+  await test("Pilot: nothing but the sign-up question reaches someone who hasn't said YES", async () => {
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "session_feedback", params: { programme: programme.name } });
+    const r = await processOutbox(channel);
+    expect(r.skipped).toBe(1);
+    expect(sent.length).toBe(0);
+  });
+
+  await test("Pilot: sign-up message goes out and names the organisation", async () => {
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "org_signup_confirm", params: { name: "Achieng", partner: org.name, programme: programme.name } });
+    const r = await processOutbox(channel);
+    expect(r.sent).toBe(1);
+    expect(sent[0].userId).toBe(userId);
+    expect(sent[0].text).toContain("Kijani Trust has added you");
+    part = await store.get("participations", part.id);
+    expect(part.awaiting).toBe("confirm_signup");
+  });
+
+  await test("Pilot: YES records consent and starts the application", async () => {
+    const reply = await say("Yes");
+    expect(reply).toContain("needs 5 answers");
+    expect(reply).toContain("What year were you born?");
+    expect((await store.list("consents", { person_id: person.id })).length).toBe(1);
+    expect((await store.get("participations", part.id)).status).toBe("confirmed");
+  });
+
+  await test("Pilot: answers are checked, and an optional question can be skipped", async () => {
+    expect(await say("nineteen")).toContain("Please reply with a number");
+    expect(await say("2003")).toContain("Are you female or male?");
+    expect(await say("1")).toContain("Which ward");
+    expect(await say("Kolwa East")).toContain("Why do you want to join?");
+    expect(await say("skip")).toContain("A photo of your ID");
+    expect(await say("here it is")).toContain("Please send a photo");
+    const summary = await say("", { image: { buffer: Buffer.from("fake-jpeg"), mimetype: "image/jpeg" } });
+    expect(summary).toContain("Here is your application");
+    expect(summary).toContain("Kolwa East");
+  });
+
+  await test("Pilot: submitting gives a reference, checks and encrypted answers", async () => {
+    const reply = await say("YES");
+    expect(reply).toContain("YTC-");
+    part = await store.get("participations", part.id);
+    expect(part.status).toBe("applied");
+    const [app] = await store.list("programme_applications", { participation_id: part.id });
+    expect(app.answers_enc.includes("Kolwa")).toBe(false);
+    expect(decryptJson(app.answers_enc).ward).toBe("Kolwa East");
+    expect(app.documents.length).toBe(1);
+    expect(app.checks.every((c) => c.result === "pass")).toBe(true);
+    expect((await store.get("people", person.id)).ward).toBe("Kolwa East");
+  });
+
+  await test("Pilot: eligibility checks flag age and ward", () => {
+    const checks = computeChecks(programme, { birth_year: 1970, gender: "Female", ward: "Elsewhere" }, [], null);
+    expect(checks.find((c) => c.rule === "age").result).toBe("fail");
+    expect(checks.find((c) => c.rule === "ward").result).toBe("fail");
+    expect(checks.find((c) => c.rule === "answered:id_photo").result).toBe("missing");
+  });
+
+  await test("Pilot: 'where is my application?' gives the status in plain words", async () => {
+    expect(await say("Where is my application?")).toContain("being reviewed");
+  });
+
+  await test("Pilot: selected person takes their place with YES", async () => {
+    await store.update("participations", part.id, { status: "selected" });
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "decision_selected", params: { partner: org.name, programme: programme.name } });
+    await processOutbox(channel);
+    expect(await say("ndiyo")).toContain("You're in");
+    expect((await store.get("participations", part.id)).status).toBe("enrolled");
+  });
+
+  await test("Pilot: reminders are queued once for tomorrow's sessions", async () => {
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+    await store.insert("programme_sessions", { org_id: org.id, programme_id: programme.id, title: "Week 1", starts_at: tomorrow.toISOString(), place: "Kolwa social hall", bring: "a notebook" });
+    expect((await runPilotReminders()).queued).toBe(1);
+    expect((await runPilotReminders()).queued).toBe(0);
+    await processOutbox(channel);
+    expect(sent[sent.length - 1].text).toContain("Kolwa social hall");
+  });
+
+  await test("Pilot: a missed-session check-in reply is added to the case", async () => {
+    const c = await openCase(part, { type: "missed_session", summary: "Missed Week 1" });
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "missed_session_checkin", params: { programme: programme.name, meta: { caseId: c.id } } });
+    await processOutbox(channel);
+    expect(await say("No bus fare this week")).toContain(c.reference);
+    const updated = await store.get("cases", c.id);
+    expect(decryptJson(updated.messages_enc)[0].text).toBe("No bus fare this week");
+  });
+
+  await test("Pilot: feedback can become a concern with a reference number", async () => {
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "session_feedback", params: { programme: programme.name } });
+    await processOutbox(channel);
+    expect(await say("Good, but the workbooks ran out")).toContain("raise it as a concern");
+    const reply = await say("YES");
+    expect(reply).toContain("FB-");
+    expect(reply).toContain("won't affect your place");
+    const concerns = await store.list("cases", { participation_id: part.id, type: "concern" });
+    expect(concerns.length).toBe(1);
+  });
+
+  await test("Pilot: a resolved case is closed when the person says it's fixed", async () => {
+    const [c] = await store.list("cases", { participation_id: part.id, type: "concern" });
+    await store.update("cases", c.id, { status: "resolved", outcome: "Workbook at the ward office from Monday" });
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "case_update", params: { reference: c.reference, outcome: "Workbook at the ward office from Monday", meta: { caseId: c.id } } });
+    await processOutbox(channel);
+    expect(await say("yes")).toContain("closed");
+    expect((await store.get("cases", c.id)).status).toBe("closed");
+  });
+
+  await test("Pilot: STOP asks once, and NO keeps the person in", async () => {
+    await store.update("participations", part.id, { awaiting: "closing_feedback", awaiting_meta: {} });
+    expect(await say("STOP")).toContain("Do you want to leave");
+    expect(await say("no")).toContain("still in");
+    part = await store.get("participations", part.id);
+    expect(part.status).toBe("enrolled");
+    expect(part.awaiting).toBe("closing_feedback");
+  });
+
+  await test("Pilot: people outside any programme get the normal bot", async () => {
+    const other = "254799999999@s.whatsapp.net";
+    createSession(other);
+    const reply = replyText(await handleMessage(other, "hi", await getOrCreate(other)));
+    expect(reply.length).toBeGreaterThan(0);
+    expect(reply.includes("Kijani")).toBe(false);
+  });
+
+  await test("Cloud API: template and text message bodies", () => {
+    const tpl = cloud.buildTemplateMessage(userId, "org_signup_confirm", "sw", ["Achieng", "Kijani Trust", "YTC"]);
+    expect(tpl.to).toBe("254700000001");
+    expect(tpl.template.language.code).toBe("sw");
+    expect(tpl.template.components[0].parameters[2].text).toBe("YTC");
+    expect(cloud.buildTextMessage(userId, "hi").text.body).toBe("hi");
+  });
+
+  await test("Cloud API: webhook parsing keeps the same user ID as Baileys", () => {
+    const msgs = cloud.parseWebhook({ entry: [{ changes: [{ value: { messages: [
+      { from: "254700000001", id: "a", type: "text", text: { body: "YES" } },
+      { from: "254700000001", id: "b", type: "image", image: { id: "m1", mime_type: "image/jpeg", caption: "" } },
+    ] } }] }] });
+    expect(msgs[0].userId).toBe(userId);
+    expect(msgs[0].text).toBe("YES");
+    expect(msgs[1].mediaId).toBe("m1");
+  });
+
+  await test("Cloud API: webhook signatures are checked", () => {
+    const body = Buffer.from('{"x":1}');
+    const sig = "sha256=" + require("crypto").createHmac("sha256", "secret").update(body).digest("hex");
+    expect(cloud.verifySignature(body, sig, "secret")).toBe(true);
+    expect(cloud.verifySignature(body, "sha256=00", "secret")).toBe(false);
+  });
+
+  setPilotStore(null);
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (prevKey === undefined) delete process.env.FAIDA_ENCRYPTION_KEY;
+  else process.env.FAIDA_ENCRYPTION_KEY = prevKey;
+}
+
+runFlowTests().then(runPilotTests).then(() => {
   console.log("\n" + "─".repeat(50));
   console.log(`\n  Results: ${passed} passed, ${failed} failed`);
   if (failed === 0) {
