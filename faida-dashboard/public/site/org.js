@@ -35,7 +35,8 @@
     var wa = 'https://wa.me/' + CONFIG.whatsappNumber + '?text=' + encodeURIComponent(CONFIG.whatsappText[lang]);
     $$('[data-wa]').forEach(function (a) { a.href = wa; a.target = '_blank'; a.rel = 'noopener'; });
     var mail = 'mailto:' + CONFIG.orgEmail + '?subject=' + encodeURIComponent(CONFIG.orgSubject[lang]);
-    $$('[data-org]').forEach(function (a) { a.href = mail; });
+    // "Tell us about your programme" opens the enquiry form; email stays as a text contact below
+    $$('[data-org]').forEach(function (a) { a.href = CONFIG.orgFormUrl || '/tell-us'; });
     // show the address and WhatsApp as text too: mailto does nothing in many webmail setups
     var contact = $('[data-org-contact]');
     if (contact && CONFIG.orgEmail) {

@@ -397,3 +397,32 @@ once each.
    admin at `/org/login`.
 3. **Bot:** run it with the same three values. It reads and writes the same
    file (`faida-export/data/pilot-store.json`).
+
+### 14.1 How a partner gets started (added 1 December 2026)
+
+1. **They fill in the form.** "Tell us about your programme" on the
+   organisations page opens a form at `/tell-us`. It asks for:
+   - **the organisation and a contact**
+   - **the programme:** what it offers, places, dates and stage
+   - **who it's for:** area, wards, ages, gender, other conditions and the
+     documents people must show
+   - **how people take part today:** how they apply now, whether the partner
+     already has a list of people, and whether there are sessions
+   - **what they want Faida to do**
+2. **The enquiry is stored** in `programme_enquiries` (migration
+   `10_programme_enquiries.sql`).
+3. **Faida staff review it** under **Programme enquiries** (`/enquiries`) in the
+   admin dashboard. There they can mark it contacted or declined, add notes, or
+   select **Set up this partner**.
+4. **Setting up the partner** creates three things:
+   - the organisation
+   - an admin account for the person who wrote in (the temporary password is
+     shown once)
+   - a draft programme, with places, dates, ages, gender, wards and the
+     documents already filled in. Each document becomes a photo question in the
+     bot.
+5. **The partner signs in** at `/org/login`, checks the draft under Setup,
+   opens it and starts signing people up.
+
+There's no email notification of new enquiries yet. Faida staff check the
+list, or a mail provider can be added later.

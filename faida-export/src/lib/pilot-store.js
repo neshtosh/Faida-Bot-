@@ -24,7 +24,7 @@ const { getSupabaseClient } = require("./supabase");
 const TABLES = [
   "organisations", "org_members", "programmes", "people", "participations",
   "consents", "programme_applications", "decisions", "programme_sessions",
-  "attendance", "cases", "participation_events", "outbox",
+  "attendance", "cases", "participation_events", "outbox", "programme_enquiries",
 ];
 
 /** Column defaults the database applies; the file store mirrors them. */
@@ -53,6 +53,10 @@ function defaultsFor(table, now) {
     };
     case "participation_events": return { summary: "", detail_enc: null, actor: "faida", created_at: now };
     case "outbox": return { participation_id: null, params: {}, status: "queued", attempts: 0, error: null, created_at: now, sent_at: null };
+    case "programme_enquiries": return {
+      status: "new", organisation_kind: "other", contact_role: "", contact_phone: "", details: {}, notes: "",
+      org_id: null, programme_id: null, created_at: now, updated_at: now,
+    };
     default: return {};
   }
 }
@@ -68,7 +72,7 @@ const UNIQUE = {
 };
 
 /** Tables with an updated_at column the store keeps current. */
-const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases"]);
+const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries"]);
 
 function matches(row, where) {
   return Object.entries(where || {}).every(([k, v]) =>

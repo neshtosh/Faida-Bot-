@@ -31,7 +31,8 @@ Set the contact details in `faida-dashboard/public/site/config.js` (`FAIDA_CONFI
 | Setting | What it does |
 |---|---|
 | `whatsappNumber` | Digits only with country code, e.g. `2547XXXXXXXX`. Until set, the button opens WhatsApp's chooser with a pre-filled message. |
-| `orgEmail` | Where "Tell us about your programme" goes (mailto). Until set, it opens a blank email with the subject filled. |
+| `orgFormUrl` | Where "Tell us about your programme" goes. Default `/tell-us`, the programme enquiry form. |
+| `orgEmail` | Shown as a text contact under the closing links on the organisations page. |
 | `orgWhatsapp` | Optional. A WhatsApp number for organisations, digits only. Shown next to the email. |
 
 Once `orgEmail` is set, the organisations page also shows the address (and `orgWhatsapp`, if set) as text under the closing links, because `mailto` does nothing in many webmail setups.
@@ -67,6 +68,8 @@ Routing, from `next.config.js` and `middleware.ts`:
 | `/people` | the people page (`public/site/people.html`, rewritten) | public |
 | `/site/*` | the pages' CSS, JS and fonts | public |
 | `/login` | admin sign-in | public |
+| `/tell-us` | “Tell us about your programme”: the programme enquiry form | public |
+| `/enquiries` | enquiries from that form, for Faida staff to set partners up | admin session |
 | `/org/login` | partner staff sign-in (docs/PILOT.md) | public |
 | `/org`, `/org/...`, `/api/org/...` | the partner workspace | partner staff session |
 | `/admin`, `/benefits`, `/users`, ... | the admin dashboard | admin session |
