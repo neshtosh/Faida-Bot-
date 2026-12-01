@@ -22,6 +22,8 @@ function resolveCredentials() {
   const anon = process.env.SUPABASE_ANON_KEY;
 
   if (!url) return null;
+  // Tests and scripted runs must never write to the live database
+  if (process.env.NODE_ENV === "test") return null;
   if (serviceRole) return { url, key: serviceRole, role: "service_role" };
   if (anon) return { url, key: anon, role: "anon" };
   return null;

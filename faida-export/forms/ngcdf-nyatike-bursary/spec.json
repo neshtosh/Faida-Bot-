@@ -1,0 +1,2286 @@
+{
+  "id": "ngcdf-nyatike-bursary",
+  "title": "Nyatike Constituency NG-CDF Bursary Application Form 2025/2026",
+  "issuer": "NG-CDF Nyatike Constituency",
+  "offerIds": [
+    "ngcdf-bursary"
+  ],
+  "scope": {
+    "constituency": "Nyatike"
+  },
+  "financialYear": "2025/2026",
+  "validUntil": "2026-01-09",
+  "source": {
+    "url": "https://nyatike.ngcdf.go.ke/wp-content/uploads/2025/12/NG-CDF-BURSARY-APPLICATION-FORM-2025-2026-FY.pdf",
+    "fetchedAt": "2026-10-23",
+    "sha256": "9b99509cacda588761e9fb320e9b07ab2d7b91c863b159289a7142b4397533f6"
+  },
+  "returnTo": {
+    "en": "NG-CDF Nyatike office (Wath Ong'er, Macalder) or your ward collection centre (chief's office)",
+    "sw": "Ofisi ya NG-CDF Nyatike (Wath Ong'er, Macalder) au kituo cha kukusanya fomu cha wadi yako (ofisi ya chifu)"
+  },
+  "questions": [
+    {
+      "key": "studentName",
+      "type": "text",
+      "label": {
+        "en": "What is the student's full name (as in ID/official documents)?",
+        "sw": "Jina kamili la mwanafunzi ni lipi (kama lilivyo kwenye kitambulisho/hati rasmi)?"
+      }
+    },
+    {
+      "key": "pollingStation",
+      "type": "text",
+      "label": {
+        "en": "Which polling station do you vote at / belong to?",
+        "sw": "Kituo chako cha kupigia kura ni kipi?"
+      }
+    },
+    {
+      "key": "ward",
+      "type": "text",
+      "label": {
+        "en": "Which ward are you from?",
+        "sw": "Unatoka wadi gani?"
+      }
+    },
+    {
+      "key": "location",
+      "type": "text",
+      "label": {
+        "en": "Which location are you from?",
+        "sw": "Unatoka kata (location) gani?"
+      }
+    },
+    {
+      "key": "subLocation",
+      "type": "text",
+      "label": {
+        "en": "Which sub-location?",
+        "sw": "Kata ndogo (sub-location) ni ipi?"
+      }
+    },
+    {
+      "key": "gender",
+      "type": "choice",
+      "label": {
+        "en": "Is the student male or female?",
+        "sw": "Mwanafunzi ni wa kiume au wa kike?"
+      },
+      "options": [
+        "male",
+        "female"
+      ]
+    },
+    {
+      "key": "dateOfBirth",
+      "type": "date",
+      "label": {
+        "en": "What is the student's date of birth?",
+        "sw": "Mwanafunzi alizaliwa tarehe ngapi?"
+      }
+    },
+    {
+      "key": "studentIdNumber",
+      "type": "text",
+      "label": {
+        "en": "What is the student's ID number, or passport number (or birth certificate number if no ID yet)?",
+        "sw": "Nambari ya kitambulisho au pasipoti ya mwanafunzi ni ipi (au ya cheti cha kuzaliwa kama hana kitambulisho)?"
+      }
+    },
+    {
+      "key": "schoolName",
+      "type": "text",
+      "label": {
+        "en": "What is the name of the school / college / university?",
+        "sw": "Jina la shule / chuo / chuo kikuu ni lipi?"
+      }
+    },
+    {
+      "key": "admissionNumber",
+      "type": "text",
+      "label": {
+        "en": "What is the admission / registration number?",
+        "sw": "Nambari ya usajili / uandikishaji ni ipi?"
+      }
+    },
+    {
+      "key": "campus",
+      "type": "text",
+      "label": {
+        "en": "Campus / branch (only for college or university students)?",
+        "sw": "Tawi / kampasi (kwa wanafunzi wa chuo pekee)?"
+      },
+      "optional": true
+    },
+    {
+      "key": "faculty",
+      "type": "text",
+      "label": {
+        "en": "Faculty / department (college or university only)?",
+        "sw": "Kitivo / idara (chuo pekee)?"
+      },
+      "optional": true
+    },
+    {
+      "key": "course",
+      "type": "text",
+      "label": {
+        "en": "Course of study (college or university only)?",
+        "sw": "Kozi unayosomea (chuo pekee)?"
+      },
+      "optional": true
+    },
+    {
+      "key": "studyMode",
+      "type": "choice",
+      "label": {
+        "en": "Mode of study: regular or parallel? (college/university)",
+        "sw": "Aina ya masomo: regular au parallel? (chuo)"
+      },
+      "options": [
+        "regular",
+        "parallel"
+      ],
+      "optional": true
+    },
+    {
+      "key": "residence",
+      "type": "choice",
+      "label": {
+        "en": "Are you a boarder or a day scholar?",
+        "sw": "Wewe ni wa bweni (boarding) au wa kutwa (day)?"
+      },
+      "options": [
+        "boarding",
+        "day"
+      ],
+      "optional": true
+    },
+    {
+      "key": "yearOfStudy",
+      "type": "text",
+      "label": {
+        "en": "Which class / form / year of study are you in?",
+        "sw": "Uko darasa / kidato / mwaka gani?"
+      }
+    },
+    {
+      "key": "courseDuration",
+      "type": "number",
+      "label": {
+        "en": "How many years is the course?",
+        "sw": "Kozi ni ya miaka mingapi?"
+      },
+      "optional": true
+    },
+    {
+      "key": "expectedCompletion",
+      "type": "text",
+      "label": {
+        "en": "Expected month and year of completion (MMYY, e.g. 1127)?",
+        "sw": "Mwezi na mwaka unaotarajia kuhitimu (MMYY, mfano 1127)?"
+      }
+    },
+    {
+      "key": "parentPhone",
+      "type": "phone",
+      "label": {
+        "en": "Parent / guardian's phone number?",
+        "sw": "Nambari ya simu ya mzazi / mlezi?"
+      }
+    },
+    {
+      "key": "physicalAddress",
+      "type": "text",
+      "label": {
+        "en": "What is your physical address (where you live)?",
+        "sw": "Anwani yako ya makazi (unapoishi) ni ipi?"
+      }
+    },
+    {
+      "key": "permanentAddress",
+      "type": "text",
+      "label": {
+        "en": "What is your permanent (postal) address?",
+        "sw": "Anwani yako ya kudumu (sanduku la posta) ni ipi?"
+      }
+    },
+    {
+      "key": "schoolPostalAddress",
+      "type": "text",
+      "label": {
+        "en": "The institution's postal address?",
+        "sw": "Anwani ya posta ya shule / chuo?"
+      },
+      "optional": true
+    },
+    {
+      "key": "schoolPhone",
+      "type": "phone",
+      "label": {
+        "en": "The institution's telephone number?",
+        "sw": "Nambari ya simu ya shule / chuo?"
+      },
+      "optional": true
+    },
+    {
+      "key": "amountApplied",
+      "type": "money",
+      "label": {
+        "en": "How much bursary are you applying for (Kshs)?",
+        "sw": "Unaomba bursary ya kiasi gani (Kshs)?"
+      }
+    },
+    {
+      "key": "familyStatus",
+      "type": "choice",
+      "label": {
+        "en": "What is your family status?",
+        "sw": "Hali ya familia yako ikoje?"
+      },
+      "options": [
+        "both parents dead",
+        "one parent dead",
+        "both parents alive",
+        "single parent",
+        "other"
+      ]
+    },
+    {
+      "key": "familyStatusOther",
+      "type": "text",
+      "label": {
+        "en": "Please describe your family situation.",
+        "sw": "Tafadhali eleza hali ya familia yako."
+      },
+      "askIf": "familyStatus=other"
+    },
+    {
+      "key": "siblingsCount",
+      "type": "number",
+      "label": {
+        "en": "How many siblings do you have who are alive?",
+        "sw": "Una ndugu wangapi walio hai?"
+      }
+    },
+    {
+      "key": "familyIncome",
+      "type": "money",
+      "label": {
+        "en": "Estimated total family income per year (Kshs)?",
+        "sw": "Makadirio ya mapato ya familia kwa mwaka (Kshs)?"
+      }
+    },
+    {
+      "key": "familyExpenses",
+      "type": "money",
+      "label": {
+        "en": "Estimated total family expenses per year (Kshs)?",
+        "sw": "Makadirio ya matumizi ya familia kwa mwaka (Kshs)?"
+      }
+    },
+    {
+      "key": "fatherName",
+      "type": "text",
+      "label": {
+        "en": "Father's full name?",
+        "sw": "Jina kamili la baba?"
+      },
+      "askIf": "fatherAlive=alive"
+    },
+    {
+      "key": "fatherAddress",
+      "type": "text",
+      "label": {
+        "en": "Father's address?",
+        "sw": "Anwani ya baba?"
+      },
+      "optional": true,
+      "askIf": "fatherAlive=alive"
+    },
+    {
+      "key": "fatherPhone",
+      "type": "phone",
+      "label": {
+        "en": "Father's phone number?",
+        "sw": "Nambari ya simu ya baba?"
+      },
+      "optional": true,
+      "askIf": "fatherAlive=alive"
+    },
+    {
+      "key": "fatherOccupation",
+      "type": "text",
+      "label": {
+        "en": "Father's occupation?",
+        "sw": "Baba anafanya kazi gani?"
+      },
+      "optional": true,
+      "askIf": "fatherAlive=alive"
+    },
+    {
+      "key": "fatherEmployment",
+      "type": "choice",
+      "label": {
+        "en": "Father's type of employment?",
+        "sw": "Aina ya ajira ya baba?"
+      },
+      "options": [
+        "permanent",
+        "contractual",
+        "casual",
+        "retired",
+        "self employed",
+        "none"
+      ],
+      "optional": true,
+      "askIf": "fatherAlive=alive"
+    },
+    {
+      "key": "fatherIncomeSource",
+      "type": "text",
+      "label": {
+        "en": "Father's main source of income?",
+        "sw": "Chanzo kikuu cha mapato ya baba?"
+      },
+      "optional": true,
+      "askIf": "fatherAlive=alive"
+    },
+    {
+      "key": "motherName",
+      "type": "text",
+      "label": {
+        "en": "Mother's full name?",
+        "sw": "Jina kamili la mama?"
+      },
+      "askIf": "motherAlive=alive"
+    },
+    {
+      "key": "motherAddress",
+      "type": "text",
+      "label": {
+        "en": "Mother's address?",
+        "sw": "Anwani ya mama?"
+      },
+      "optional": true,
+      "askIf": "motherAlive=alive"
+    },
+    {
+      "key": "motherPhone",
+      "type": "phone",
+      "label": {
+        "en": "Mother's phone number?",
+        "sw": "Nambari ya simu ya mama?"
+      },
+      "optional": true,
+      "askIf": "motherAlive=alive"
+    },
+    {
+      "key": "motherOccupation",
+      "type": "text",
+      "label": {
+        "en": "Mother's occupation?",
+        "sw": "Mama anafanya kazi gani?"
+      },
+      "optional": true,
+      "askIf": "motherAlive=alive"
+    },
+    {
+      "key": "motherEmployment",
+      "type": "choice",
+      "label": {
+        "en": "Mother's type of employment?",
+        "sw": "Aina ya ajira ya mama?"
+      },
+      "options": [
+        "permanent",
+        "contractual",
+        "casual",
+        "retired",
+        "self employed",
+        "none"
+      ],
+      "optional": true,
+      "askIf": "motherAlive=alive"
+    },
+    {
+      "key": "motherIncomeSource",
+      "type": "text",
+      "label": {
+        "en": "Mother's main source of income?",
+        "sw": "Chanzo kikuu cha mapato ya mama?"
+      },
+      "optional": true,
+      "askIf": "motherAlive=alive"
+    },
+    {
+      "key": "guardianName",
+      "type": "text",
+      "label": {
+        "en": "Guardian's full name?",
+        "sw": "Jina kamili la mlezi?"
+      },
+      "askIf": "hasGuardian=yes"
+    },
+    {
+      "key": "guardianAddress",
+      "type": "text",
+      "label": {
+        "en": "Guardian's address?",
+        "sw": "Anwani ya mlezi?"
+      },
+      "optional": true,
+      "askIf": "hasGuardian=yes"
+    },
+    {
+      "key": "guardianPhone",
+      "type": "phone",
+      "label": {
+        "en": "Guardian's phone number?",
+        "sw": "Nambari ya simu ya mlezi?"
+      },
+      "optional": true,
+      "askIf": "hasGuardian=yes"
+    },
+    {
+      "key": "guardianOccupation",
+      "type": "text",
+      "label": {
+        "en": "Guardian's occupation?",
+        "sw": "Mlezi anafanya kazi gani?"
+      },
+      "optional": true,
+      "askIf": "hasGuardian=yes"
+    },
+    {
+      "key": "guardianEmployment",
+      "type": "choice",
+      "label": {
+        "en": "Guardian's type of employment?",
+        "sw": "Aina ya ajira ya mlezi?"
+      },
+      "options": [
+        "permanent",
+        "contractual",
+        "casual",
+        "retired",
+        "self employed",
+        "none"
+      ],
+      "optional": true,
+      "askIf": "hasGuardian=yes"
+    },
+    {
+      "key": "guardianIncomeSource",
+      "type": "text",
+      "label": {
+        "en": "Guardian's main source of income?",
+        "sw": "Chanzo kikuu cha mapato ya mlezi?"
+      },
+      "optional": true,
+      "askIf": "hasGuardian=yes"
+    },
+    {
+      "key": "sibling1Name",
+      "type": "text",
+      "label": {
+        "en": "Name of a sibling in school/college/university this year (first one; skip if none)?",
+        "sw": "Jina la ndugu anayesoma mwaka huu (wa kwanza; ruka kama hakuna)?"
+      },
+      "optional": true
+    },
+    {
+      "key": "sibling1Level",
+      "type": "choice",
+      "label": {
+        "en": "Is that sibling in secondary, college or university?",
+        "sw": "Ndugu huyo yuko sekondari, chuo au chuo kikuu?"
+      },
+      "options": [
+        "secondary",
+        "college",
+        "university"
+      ],
+      "optional": true,
+      "askIf": "sibling1Name"
+    },
+    {
+      "key": "sibling1Fees",
+      "type": "money",
+      "label": {
+        "en": "Annual fees for that sibling (Kshs)?",
+        "sw": "Ada ya mwaka ya ndugu huyo (Kshs)?"
+      },
+      "optional": true,
+      "askIf": "sibling1Name"
+    },
+    {
+      "key": "sibling2Name",
+      "type": "text",
+      "label": {
+        "en": "Name of the second sibling in school (skip if none)?",
+        "sw": "Jina la ndugu wa pili anayesoma (ruka kama hakuna)?"
+      },
+      "optional": true,
+      "askIf": "sibling1Name"
+    },
+    {
+      "key": "sibling2Level",
+      "type": "choice",
+      "label": {
+        "en": "Is the second sibling in secondary, college or university?",
+        "sw": "Ndugu wa pili yuko sekondari, chuo au chuo kikuu?"
+      },
+      "options": [
+        "secondary",
+        "college",
+        "university"
+      ],
+      "optional": true,
+      "askIf": "sibling2Name"
+    },
+    {
+      "key": "sibling2Fees",
+      "type": "money",
+      "label": {
+        "en": "Annual fees for the second sibling (Kshs)?",
+        "sw": "Ada ya mwaka ya ndugu wa pili (Kshs)?"
+      },
+      "optional": true,
+      "askIf": "sibling2Name"
+    },
+    {
+      "key": "sibling3Name",
+      "type": "text",
+      "label": {
+        "en": "Name of the third sibling in school (skip if none)?",
+        "sw": "Jina la ndugu wa tatu anayesoma (ruka kama hakuna)?"
+      },
+      "optional": true,
+      "askIf": "sibling2Name"
+    },
+    {
+      "key": "sibling3Level",
+      "type": "choice",
+      "label": {
+        "en": "Is the third sibling in secondary, college or university?",
+        "sw": "Ndugu wa tatu yuko sekondari, chuo au chuo kikuu?"
+      },
+      "options": [
+        "secondary",
+        "college",
+        "university"
+      ],
+      "optional": true,
+      "askIf": "sibling3Name"
+    },
+    {
+      "key": "sibling3Fees",
+      "type": "money",
+      "label": {
+        "en": "Annual fees for the third sibling (Kshs)?",
+        "sw": "Ada ya mwaka ya ndugu wa tatu (Kshs)?"
+      },
+      "optional": true,
+      "askIf": "sibling3Name"
+    },
+    {
+      "key": "sibling4Name",
+      "type": "text",
+      "label": {
+        "en": "Name of the fourth sibling in school (skip if none)?",
+        "sw": "Jina la ndugu wa nne anayesoma (ruka kama hakuna)?"
+      },
+      "optional": true,
+      "askIf": "sibling3Name"
+    },
+    {
+      "key": "sibling4Level",
+      "type": "choice",
+      "label": {
+        "en": "Is the fourth sibling in secondary, college or university?",
+        "sw": "Ndugu wa nne yuko sekondari, chuo au chuo kikuu?"
+      },
+      "options": [
+        "secondary",
+        "college",
+        "university"
+      ],
+      "optional": true,
+      "askIf": "sibling4Name"
+    },
+    {
+      "key": "sibling4Fees",
+      "type": "money",
+      "label": {
+        "en": "Annual fees for the fourth sibling (Kshs)?",
+        "sw": "Ada ya mwaka ya ndugu wa nne (Kshs)?"
+      },
+      "optional": true,
+      "askIf": "sibling4Name"
+    },
+    {
+      "key": "applyReason",
+      "type": "text",
+      "label": {
+        "en": "Why are you applying for bursary assistance? (keep it short)",
+        "sw": "Kwa nini unaomba msaada wa bursary? (jibu fupi)"
+      }
+    },
+    {
+      "key": "prevNgcdf",
+      "type": "choice",
+      "label": {
+        "en": "Have you received NG-CDF bursary before?",
+        "sw": "Je, umewahi kupokea bursary ya NG-CDF?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "prevNgcdfDetails",
+      "type": "text",
+      "label": {
+        "en": "How much and when did you last receive it?",
+        "sw": "Ulipokea kiasi gani na lini mara ya mwisho?"
+      },
+      "askIf": "prevNgcdf=yes"
+    },
+    {
+      "key": "otherSupport",
+      "type": "choice",
+      "label": {
+        "en": "Have you received help or bursaries from other organisations?",
+        "sw": "Je, umewahi kupata msaada au bursary kutoka mashirika mengine?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "otherSupportDetails",
+      "type": "text",
+      "label": {
+        "en": "Please give details of that support.",
+        "sw": "Tafadhali toa maelezo ya msaada huo."
+      },
+      "askIf": "otherSupport=yes"
+    },
+    {
+      "key": "disability",
+      "type": "choice",
+      "label": {
+        "en": "Do you have any physical impairment (disability)?",
+        "sw": "Je, una ulemavu wowote wa mwili?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "disabilityDetails",
+      "type": "text",
+      "label": {
+        "en": "Please give details of your disability.",
+        "sw": "Tafadhali eleza ulemavu wako."
+      },
+      "askIf": "disability=yes"
+    },
+    {
+      "key": "chronicIllness",
+      "type": "choice",
+      "label": {
+        "en": "Do you have any chronic illness?",
+        "sw": "Je, una ugonjwa sugu?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "chronicIllnessDetails",
+      "type": "text",
+      "label": {
+        "en": "Please give details / evidence of the illness.",
+        "sw": "Tafadhali toa maelezo / ushahidi wa ugonjwa huo."
+      },
+      "askIf": "chronicIllness=yes"
+    },
+    {
+      "key": "parentDisability",
+      "type": "choice",
+      "label": {
+        "en": "Does any parent / guardian have a disability?",
+        "sw": "Je, mzazi / mlezi wako ana ulemavu wowote?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "parentDisabilityDetails",
+      "type": "text",
+      "label": {
+        "en": "Please describe the parent / guardian's disability.",
+        "sw": "Tafadhali eleza ulemavu wa mzazi / mlezi."
+      },
+      "askIf": "parentDisability=yes"
+    },
+    {
+      "key": "parentChronic",
+      "type": "choice",
+      "label": {
+        "en": "Does any parent / guardian have a chronic illness?",
+        "sw": "Je, mzazi / mlezi wako ana ugonjwa sugu?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "parentChronicDetails",
+      "type": "text",
+      "label": {
+        "en": "Please give details of the illness.",
+        "sw": "Tafadhali toa maelezo ya ugonjwa huo."
+      },
+      "askIf": "parentChronic=yes"
+    },
+    {
+      "key": "fundingSecondary",
+      "type": "text",
+      "label": {
+        "en": "Main source of funding for your secondary school education?",
+        "sw": "Chanzo kikuu cha pesa za masomo yako ya sekondari?"
+      },
+      "optional": true
+    },
+    {
+      "key": "fundingCollege",
+      "type": "text",
+      "label": {
+        "en": "Main source of funding for college (if applicable)?",
+        "sw": "Chanzo kikuu cha pesa za masomo ya chuo (kama kinahusika)?"
+      },
+      "optional": true
+    },
+    {
+      "key": "fundingUniversity",
+      "type": "text",
+      "label": {
+        "en": "Main source of funding for university (if applicable)?",
+        "sw": "Chanzo kikuu cha pesa za chuo kikuu (kama kinahusika)?"
+      },
+      "optional": true
+    },
+    {
+      "key": "otherFundingSecondary",
+      "type": "text",
+      "label": {
+        "en": "Any other source of funding in secondary school?",
+        "sw": "Chanzo kingine chochote cha pesa sekondari?"
+      },
+      "optional": true
+    },
+    {
+      "key": "otherFundingCollege",
+      "type": "text",
+      "label": {
+        "en": "Any other source of funding in college?",
+        "sw": "Chanzo kingine chochote cha pesa chuoni?"
+      },
+      "optional": true
+    },
+    {
+      "key": "otherFundingUniversity",
+      "type": "text",
+      "label": {
+        "en": "Any other source of funding in university?",
+        "sw": "Chanzo kingine chochote cha pesa chuo kikuu?"
+      },
+      "optional": true
+    },
+    {
+      "key": "academicPerformance",
+      "type": "choice",
+      "label": {
+        "en": "How is your average academic performance?",
+        "sw": "Matokeo yako ya masomo kwa wastani yakoje?"
+      },
+      "options": [
+        "excellent",
+        "very good",
+        "good",
+        "fair",
+        "poor"
+      ]
+    },
+    {
+      "key": "sentAway",
+      "type": "choice",
+      "label": {
+        "en": "Have you been sent away from school?",
+        "sw": "Je, umewahi kufukuzwa shuleni?"
+      },
+      "options": [
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "key": "sentAwayReason",
+      "type": "text",
+      "label": {
+        "en": "Why were you away from school?",
+        "sw": "Kwa nini ulikaa mbali na shule?"
+      },
+      "askIf": "sentAway=yes"
+    },
+    {
+      "key": "weeksAway",
+      "type": "number",
+      "label": {
+        "en": "How many weeks did you stay away from school?",
+        "sw": "Ulikaa wiki ngapi mbali na shule?"
+      },
+      "askIf": "sentAway=yes"
+    },
+    {
+      "key": "totalFees",
+      "type": "money",
+      "label": {
+        "en": "What is the annual fees as per the fees structure (Kshs)?",
+        "sw": "Ada ya mwaka kulingana na jedwali la ada ni kiasi gani (Kshs)?"
+      }
+    },
+    {
+      "key": "feesPaid",
+      "type": "money",
+      "label": {
+        "en": "How much fees have you paid so far this year (Kshs)?",
+        "sw": "Umelipa ada ya kiasi gani hadi sasa mwaka huu (Kshs)?"
+      }
+    },
+    {
+      "key": "lastTermBalance",
+      "type": "money",
+      "label": {
+        "en": "Last term/semester's fee balance (Kshs), if any?",
+        "sw": "Salio la ada la muhula uliopita (Kshs), kama lipo?"
+      },
+      "optional": true
+    },
+    {
+      "key": "nextTermBalance",
+      "type": "money",
+      "label": {
+        "en": "Next term/semester's fee balance (Kshs), if known?",
+        "sw": "Salio la ada la muhula ujao (Kshs), kama unajua?"
+      },
+      "optional": true
+    },
+    {
+      "key": "helbLoan",
+      "type": "money",
+      "label": {
+        "en": "HELB loan amount (Kshs), if you have one?",
+        "sw": "Kiasi cha mkopo wa HELB (Kshs), kama unao?"
+      },
+      "optional": true
+    },
+    {
+      "key": "referee1Name",
+      "type": "text",
+      "label": {
+        "en": "Referee 1: full name (someone who knows your family well)?",
+        "sw": "Mdhamini 1: jina kamili (mtu anayeijua familia yako vizuri)?"
+      }
+    },
+    {
+      "key": "referee1Address",
+      "type": "text",
+      "label": {
+        "en": "Referee 1: address?",
+        "sw": "Mdhamini 1: anwani?"
+      }
+    },
+    {
+      "key": "referee1Phone",
+      "type": "phone",
+      "label": {
+        "en": "Referee 1: phone number?",
+        "sw": "Mdhamini 1: nambari ya simu?"
+      }
+    },
+    {
+      "key": "referee2Name",
+      "type": "text",
+      "label": {
+        "en": "Referee 2: full name?",
+        "sw": "Mdhamini 2: jina kamili?"
+      }
+    },
+    {
+      "key": "referee2Address",
+      "type": "text",
+      "label": {
+        "en": "Referee 2: address?",
+        "sw": "Mdhamini 2: anwani?"
+      }
+    },
+    {
+      "key": "referee2Phone",
+      "type": "phone",
+      "label": {
+        "en": "Referee 2: phone number?",
+        "sw": "Mdhamini 2: nambari ya simu?"
+      }
+    },
+    {
+      "key": "parentName",
+      "type": "text",
+      "label": {
+        "en": "Parent / guardian's full name (for the declaration)?",
+        "sw": "Jina kamili la mzazi / mlezi (kwa tamko)?"
+      }
+    }
+  ],
+  "computed": {
+    "balance": "totalFees - feesPaid"
+  },
+  "placements": [
+    {
+      "page": 1,
+      "x": 336.7,
+      "y": 412.3,
+      "maxWidth": 226,
+      "slot": "p1-1",
+      "key": "studentName",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 165.6,
+      "y": 394.4,
+      "maxWidth": 126,
+      "slot": "p1-2",
+      "key": "pollingStation",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 391.6,
+      "y": 394.4,
+      "maxWidth": 170,
+      "slot": "p1-3",
+      "key": "ward",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 126.3,
+      "y": 376.6,
+      "maxWidth": 163,
+      "slot": "p1-4",
+      "key": "location",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 434.3,
+      "y": 376.6,
+      "maxWidth": 127,
+      "slot": "p1-5",
+      "key": "subLocation",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 146.5,
+      "y": 355.7,
+      "slot": "p1-6",
+      "tick": {
+        "key": "gender",
+        "equals": "male"
+      }
+    },
+    {
+      "page": 1,
+      "x": 397,
+      "y": 355.7,
+      "slot": "p1-7",
+      "tick": {
+        "key": "gender",
+        "equals": "female"
+      }
+    },
+    {
+      "page": 1,
+      "x": 148.1,
+      "y": 340.8,
+      "maxWidth": 132,
+      "slot": "p1-8",
+      "key": "dateOfBirth"
+    },
+    {
+      "page": 1,
+      "x": 464.7,
+      "y": 340.8,
+      "maxWidth": 93,
+      "slot": "p1-9",
+      "key": "studentIdNumber",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 296,
+      "y": 322.9,
+      "maxWidth": 265,
+      "slot": "p1-10",
+      "key": "schoolName",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 263.4,
+      "y": 305.2,
+      "maxWidth": 294,
+      "slot": "p1-11",
+      "key": "admissionNumber",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 349.3,
+      "y": 287.2,
+      "maxWidth": 211,
+      "slot": "p1-12",
+      "key": "campus",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 380.4,
+      "y": 269.4,
+      "maxWidth": 179,
+      "slot": "p1-13",
+      "key": "faculty",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 348.5,
+      "y": 251.5,
+      "maxWidth": 211,
+      "slot": "p1-14",
+      "key": "course",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 193,
+      "y": 230.6,
+      "slot": "p1-15",
+      "tick": {
+        "key": "studyMode",
+        "equals": "regular"
+      }
+    },
+    {
+      "page": 1,
+      "x": 255,
+      "y": 230.6,
+      "slot": "p1-16",
+      "tick": {
+        "key": "studyMode",
+        "equals": "parallel"
+      }
+    },
+    {
+      "page": 1,
+      "x": 330.2,
+      "y": 230.6,
+      "slot": "p1-17",
+      "tick": {
+        "key": "residence",
+        "equals": "boarding"
+      }
+    },
+    {
+      "page": 1,
+      "x": 374.1,
+      "y": 230.6,
+      "slot": "p1-18",
+      "tick": {
+        "key": "residence",
+        "equals": "day"
+      }
+    },
+    {
+      "page": 1,
+      "x": 237.7,
+      "y": 215.8,
+      "maxWidth": 91,
+      "slot": "p1-19",
+      "key": "yearOfStudy",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 457.8,
+      "y": 215.8,
+      "maxWidth": 42,
+      "slot": "p1-20",
+      "key": "courseDuration"
+    },
+    {
+      "page": 1,
+      "x": 316.3,
+      "y": 198,
+      "maxWidth": 188,
+      "slot": "p1-21",
+      "key": "expectedCompletion"
+    },
+    {
+      "page": 1,
+      "x": 328,
+      "y": 180,
+      "maxWidth": 115,
+      "slot": "p1-22",
+      "key": "parentPhone"
+    },
+    {
+      "page": 1,
+      "x": 178.9,
+      "y": 162.2,
+      "maxWidth": 369,
+      "slot": "p1-23",
+      "key": "physicalAddress",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 192.9,
+      "y": 144.4,
+      "maxWidth": 354,
+      "slot": "p1-24",
+      "key": "permanentAddress",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 242.9,
+      "y": 126.5,
+      "maxWidth": 307,
+      "slot": "p1-25",
+      "key": "schoolPostalAddress",
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 259.8,
+      "y": 108.6,
+      "maxWidth": 288,
+      "slot": "p1-26",
+      "key": "schoolPhone"
+    },
+    {
+      "page": 1,
+      "x": 222.1,
+      "y": 90.8,
+      "maxWidth": 159,
+      "slot": "p1-27",
+      "key": "amountApplied",
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 169.9,
+      "y": 719.8,
+      "slot": "p2-1",
+      "tick": {
+        "key": "familyStatus",
+        "equals": "both parents dead"
+      }
+    },
+    {
+      "page": 2,
+      "x": 169,
+      "y": 702,
+      "slot": "p2-2",
+      "tick": {
+        "key": "familyStatus",
+        "equals": "one parent dead"
+      }
+    },
+    {
+      "page": 2,
+      "x": 171.7,
+      "y": 684.1,
+      "slot": "p2-3",
+      "tick": {
+        "key": "familyStatus",
+        "equals": "both parents alive"
+      }
+    },
+    {
+      "page": 2,
+      "x": 173.3,
+      "y": 666.2,
+      "slot": "p2-4",
+      "tick": {
+        "key": "familyStatus",
+        "equals": "single parent"
+      }
+    },
+    {
+      "page": 2,
+      "x": 172.3,
+      "y": 651.4,
+      "maxWidth": 347,
+      "slot": "p2-5",
+      "key": "familyStatusOther",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 209.2,
+      "y": 633.6,
+      "maxWidth": 66,
+      "slot": "p2-6",
+      "key": "siblingsCount"
+    },
+    {
+      "page": 2,
+      "x": 201.2,
+      "y": 615.6,
+      "maxWidth": 56,
+      "slot": "p2-7",
+      "key": "familyIncome",
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 210.6,
+      "y": 597.8,
+      "maxWidth": 50,
+      "slot": "p2-8",
+      "key": "familyExpenses",
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 171,
+      "y": 544.2,
+      "maxWidth": 169,
+      "slot": "p2-9",
+      "key": "fatherName",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 397.7,
+      "y": 544.2,
+      "maxWidth": 151,
+      "slot": "p2-10",
+      "key": "fatherAddress",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 213.6,
+      "y": 526.3,
+      "maxWidth": 117,
+      "slot": "p2-11",
+      "key": "fatherPhone"
+    },
+    {
+      "page": 2,
+      "x": 413.3,
+      "y": 526.3,
+      "maxWidth": 133,
+      "slot": "p2-12",
+      "key": "fatherOccupation",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 217.3,
+      "y": 487.7,
+      "slot": "p2-13",
+      "tick": {
+        "key": "fatherEmployment",
+        "equals": "permanent"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 469.7,
+      "slot": "p2-14",
+      "tick": {
+        "key": "fatherEmployment",
+        "equals": "contractual"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 451.9,
+      "slot": "p2-15",
+      "tick": {
+        "key": "fatherEmployment",
+        "equals": "casual"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 434,
+      "slot": "p2-16",
+      "tick": {
+        "key": "fatherEmployment",
+        "equals": "retired"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.8,
+      "y": 416.2,
+      "slot": "p2-17",
+      "tick": {
+        "key": "fatherEmployment",
+        "equals": "self employed"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 398.3,
+      "slot": "p2-18",
+      "tick": {
+        "key": "fatherEmployment",
+        "equals": "none"
+      }
+    },
+    {
+      "page": 2,
+      "x": 263,
+      "y": 383.5,
+      "maxWidth": 299,
+      "slot": "p2-19",
+      "key": "fatherIncomeSource",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 171,
+      "y": 347.8,
+      "maxWidth": 169,
+      "slot": "p2-20",
+      "key": "motherName",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 397.7,
+      "y": 347.8,
+      "maxWidth": 151,
+      "slot": "p2-21",
+      "key": "motherAddress",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 213.6,
+      "y": 329.9,
+      "maxWidth": 117,
+      "slot": "p2-22",
+      "key": "motherPhone"
+    },
+    {
+      "page": 2,
+      "x": 413.3,
+      "y": 329.9,
+      "maxWidth": 133,
+      "slot": "p2-23",
+      "key": "motherOccupation",
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 217.3,
+      "y": 291.1,
+      "slot": "p2-24",
+      "tick": {
+        "key": "motherEmployment",
+        "equals": "permanent"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 273.4,
+      "slot": "p2-25",
+      "tick": {
+        "key": "motherEmployment",
+        "equals": "contractual"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 255.4,
+      "slot": "p2-26",
+      "tick": {
+        "key": "motherEmployment",
+        "equals": "casual"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 237.6,
+      "slot": "p2-27",
+      "tick": {
+        "key": "motherEmployment",
+        "equals": "retired"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.8,
+      "y": 219.7,
+      "slot": "p2-28",
+      "tick": {
+        "key": "motherEmployment",
+        "equals": "self employed"
+      }
+    },
+    {
+      "page": 2,
+      "x": 217.2,
+      "y": 201.8,
+      "slot": "p2-29",
+      "tick": {
+        "key": "motherEmployment",
+        "equals": "none"
+      }
+    },
+    {
+      "page": 2,
+      "x": 262.9,
+      "y": 187,
+      "maxWidth": 263,
+      "slot": "p2-30",
+      "key": "motherIncomeSource",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 171,
+      "y": 740.8,
+      "maxWidth": 169,
+      "slot": "p3-1",
+      "key": "guardianName",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 397.7,
+      "y": 740.8,
+      "maxWidth": 151,
+      "slot": "p3-2",
+      "key": "guardianAddress",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 213.6,
+      "y": 722.8,
+      "maxWidth": 117,
+      "slot": "p3-3",
+      "key": "guardianPhone"
+    },
+    {
+      "page": 3,
+      "x": 413.3,
+      "y": 722.8,
+      "maxWidth": 133,
+      "slot": "p3-4",
+      "key": "guardianOccupation",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 217.3,
+      "y": 684.1,
+      "slot": "p3-5",
+      "tick": {
+        "key": "guardianEmployment",
+        "equals": "permanent"
+      }
+    },
+    {
+      "page": 3,
+      "x": 217.2,
+      "y": 666.2,
+      "slot": "p3-6",
+      "tick": {
+        "key": "guardianEmployment",
+        "equals": "contractual"
+      }
+    },
+    {
+      "page": 3,
+      "x": 217.2,
+      "y": 648.4,
+      "slot": "p3-7",
+      "tick": {
+        "key": "guardianEmployment",
+        "equals": "casual"
+      }
+    },
+    {
+      "page": 3,
+      "x": 217.2,
+      "y": 630.6,
+      "slot": "p3-8",
+      "tick": {
+        "key": "guardianEmployment",
+        "equals": "retired"
+      }
+    },
+    {
+      "page": 3,
+      "x": 217.8,
+      "y": 612.6,
+      "slot": "p3-9",
+      "tick": {
+        "key": "guardianEmployment",
+        "equals": "self employed"
+      }
+    },
+    {
+      "page": 3,
+      "x": 217.2,
+      "y": 594.8,
+      "slot": "p3-10",
+      "tick": {
+        "key": "guardianEmployment",
+        "equals": "none"
+      }
+    },
+    {
+      "page": 3,
+      "x": 195.3,
+      "y": 580,
+      "maxWidth": 299,
+      "slot": "p3-11",
+      "key": "guardianIncomeSource",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 100,
+      "y": 522,
+      "maxWidth": 165,
+      "key": "sibling1Name",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 276.7,
+      "y": 522.7,
+      "size": 8,
+      "slot": "p3-31",
+      "tick": {
+        "key": "sibling1Level",
+        "equals": "secondary"
+      }
+    },
+    {
+      "page": 3,
+      "x": 335.9,
+      "y": 522.7,
+      "size": 8,
+      "slot": "p3-32",
+      "tick": {
+        "key": "sibling1Level",
+        "equals": "college"
+      }
+    },
+    {
+      "page": 3,
+      "x": 382.4,
+      "y": 522.7,
+      "size": 8,
+      "slot": "p3-33",
+      "tick": {
+        "key": "sibling1Level",
+        "equals": "university"
+      }
+    },
+    {
+      "page": 3,
+      "x": 456,
+      "y": 522,
+      "maxWidth": 105,
+      "key": "sibling1Fees",
+      "format": "money"
+    },
+    {
+      "page": 3,
+      "x": 100,
+      "y": 504,
+      "maxWidth": 165,
+      "key": "sibling2Name",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 276.7,
+      "y": 504.5,
+      "size": 8,
+      "slot": "p3-38",
+      "tick": {
+        "key": "sibling2Level",
+        "equals": "secondary"
+      }
+    },
+    {
+      "page": 3,
+      "x": 335.9,
+      "y": 504.5,
+      "size": 8,
+      "slot": "p3-39",
+      "tick": {
+        "key": "sibling2Level",
+        "equals": "college"
+      }
+    },
+    {
+      "page": 3,
+      "x": 382.4,
+      "y": 504.5,
+      "size": 8,
+      "slot": "p3-40",
+      "tick": {
+        "key": "sibling2Level",
+        "equals": "university"
+      }
+    },
+    {
+      "page": 3,
+      "x": 456,
+      "y": 504,
+      "maxWidth": 105,
+      "key": "sibling2Fees",
+      "format": "money"
+    },
+    {
+      "page": 3,
+      "x": 100,
+      "y": 486,
+      "maxWidth": 165,
+      "key": "sibling3Name",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 276.7,
+      "y": 486.1,
+      "size": 8,
+      "slot": "p3-45",
+      "tick": {
+        "key": "sibling3Level",
+        "equals": "secondary"
+      }
+    },
+    {
+      "page": 3,
+      "x": 335.9,
+      "y": 486.1,
+      "size": 8,
+      "slot": "p3-46",
+      "tick": {
+        "key": "sibling3Level",
+        "equals": "college"
+      }
+    },
+    {
+      "page": 3,
+      "x": 382.4,
+      "y": 486.1,
+      "size": 8,
+      "slot": "p3-47",
+      "tick": {
+        "key": "sibling3Level",
+        "equals": "university"
+      }
+    },
+    {
+      "page": 3,
+      "x": 456,
+      "y": 486,
+      "maxWidth": 105,
+      "key": "sibling3Fees",
+      "format": "money"
+    },
+    {
+      "page": 3,
+      "x": 100,
+      "y": 467,
+      "maxWidth": 165,
+      "key": "sibling4Name",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 276.7,
+      "y": 467.9,
+      "size": 8,
+      "slot": "p3-52",
+      "tick": {
+        "key": "sibling4Level",
+        "equals": "secondary"
+      }
+    },
+    {
+      "page": 3,
+      "x": 335.9,
+      "y": 467.9,
+      "size": 8,
+      "slot": "p3-53",
+      "tick": {
+        "key": "sibling4Level",
+        "equals": "college"
+      }
+    },
+    {
+      "page": 3,
+      "x": 382.4,
+      "y": 467.9,
+      "size": 8,
+      "slot": "p3-54",
+      "tick": {
+        "key": "sibling4Level",
+        "equals": "university"
+      }
+    },
+    {
+      "page": 3,
+      "x": 456,
+      "y": 467,
+      "maxWidth": 105,
+      "key": "sibling4Fees",
+      "format": "money"
+    },
+    {
+      "page": 3,
+      "x": 303.9,
+      "y": 270.7,
+      "maxWidth": 248,
+      "slot": "p3-12",
+      "key": "applyReason",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 467.4,
+      "y": 232,
+      "slot": "p3-14",
+      "tick": {
+        "key": "prevNgcdf",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 3,
+      "x": 499.5,
+      "y": 232,
+      "slot": "p3-15",
+      "tick": {
+        "key": "prevNgcdf",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 3,
+      "x": 81,
+      "y": 199.2,
+      "maxWidth": 474,
+      "slot": "p3-16",
+      "key": "prevNgcdfDetails",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 517.8,
+      "y": 178.3,
+      "slot": "p3-17",
+      "tick": {
+        "key": "otherSupport",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 3,
+      "x": 550,
+      "y": 178.3,
+      "slot": "p3-18",
+      "tick": {
+        "key": "otherSupport",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 3,
+      "x": 81,
+      "y": 145.6,
+      "maxWidth": 482,
+      "slot": "p3-19",
+      "key": "otherSupportDetails",
+      "format": "upper"
+    },
+    {
+      "page": 3,
+      "x": 376.8,
+      "y": 106.8,
+      "slot": "p3-20",
+      "tick": {
+        "key": "disability",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 3,
+      "x": 408.1,
+      "y": 106.8,
+      "slot": "p3-21",
+      "tick": {
+        "key": "disability",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 3,
+      "x": 81,
+      "y": 74.2,
+      "maxWidth": 482,
+      "slot": "p3-22",
+      "key": "disabilityDetails",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 286.5,
+      "y": 755.5,
+      "slot": "p4-1",
+      "tick": {
+        "key": "chronicIllness",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 4,
+      "x": 318.6,
+      "y": 755.5,
+      "slot": "p4-2",
+      "tick": {
+        "key": "chronicIllness",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 4,
+      "x": 81,
+      "y": 722.8,
+      "maxWidth": 482,
+      "slot": "p4-3",
+      "key": "chronicIllnessDetails",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 367.2,
+      "y": 702,
+      "slot": "p4-4",
+      "tick": {
+        "key": "parentDisability",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 4,
+      "x": 399.6,
+      "y": 702,
+      "slot": "p4-5",
+      "tick": {
+        "key": "parentDisability",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 4,
+      "x": 81,
+      "y": 669.2,
+      "maxWidth": 482,
+      "slot": "p4-6",
+      "key": "parentDisabilityDetails",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 385.5,
+      "y": 630.6,
+      "slot": "p4-7",
+      "tick": {
+        "key": "parentChronic",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 4,
+      "x": 417.9,
+      "y": 630.6,
+      "slot": "p4-8",
+      "tick": {
+        "key": "parentChronic",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 4,
+      "x": 81,
+      "y": 597.8,
+      "maxWidth": 482,
+      "slot": "p4-9",
+      "key": "parentChronicDetails",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 182.3,
+      "y": 544.2,
+      "maxWidth": 379,
+      "slot": "p4-10",
+      "key": "fundingSecondary",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 131.8,
+      "y": 526.3,
+      "maxWidth": 431,
+      "slot": "p4-11",
+      "key": "fundingCollege",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 162.4,
+      "y": 508.4,
+      "maxWidth": 400,
+      "slot": "p4-12",
+      "key": "fundingUniversity",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 182.3,
+      "y": 454.9,
+      "maxWidth": 379,
+      "slot": "p4-13",
+      "key": "otherFundingSecondary",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 131.8,
+      "y": 437,
+      "maxWidth": 431,
+      "slot": "p4-14",
+      "key": "otherFundingCollege",
+      "format": "upper"
+    },
+    {
+      "page": 4,
+      "x": 162.4,
+      "y": 419.2,
+      "maxWidth": 400,
+      "slot": "p4-15",
+      "key": "otherFundingUniversity",
+      "format": "upper"
+    },
+    {
+      "page": 5,
+      "x": 110.1,
+      "y": 702,
+      "slot": "p5-1",
+      "tick": {
+        "key": "academicPerformance",
+        "equals": "excellent"
+      }
+    },
+    {
+      "page": 5,
+      "x": 204.4,
+      "y": 702,
+      "slot": "p5-2",
+      "tick": {
+        "key": "academicPerformance",
+        "equals": "very good"
+      }
+    },
+    {
+      "page": 5,
+      "x": 283.6,
+      "y": 702,
+      "slot": "p5-3",
+      "tick": {
+        "key": "academicPerformance",
+        "equals": "good"
+      }
+    },
+    {
+      "page": 5,
+      "x": 344.7,
+      "y": 702,
+      "slot": "p5-4",
+      "tick": {
+        "key": "academicPerformance",
+        "equals": "fair"
+      }
+    },
+    {
+      "page": 5,
+      "x": 415.4,
+      "y": 702,
+      "slot": "p5-5",
+      "tick": {
+        "key": "academicPerformance",
+        "equals": "poor"
+      }
+    },
+    {
+      "page": 5,
+      "x": 262.8,
+      "y": 666.2,
+      "slot": "p5-6",
+      "tick": {
+        "key": "sentAway",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 5,
+      "x": 302.9,
+      "y": 666.2,
+      "slot": "p5-7",
+      "tick": {
+        "key": "sentAway",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 5,
+      "x": 243,
+      "y": 651.4,
+      "maxWidth": 313,
+      "slot": "p5-8",
+      "key": "sentAwayReason",
+      "format": "upper"
+    },
+    {
+      "page": 5,
+      "x": 339.8,
+      "y": 615.6,
+      "maxWidth": 107,
+      "slot": "p5-10",
+      "key": "weeksAway"
+    },
+    {
+      "page": 5,
+      "x": 251.2,
+      "y": 597.8,
+      "maxWidth": 174,
+      "slot": "p5-11",
+      "key": "totalFees",
+      "format": "money"
+    },
+    {
+      "page": 5,
+      "x": 261.2,
+      "y": 580,
+      "maxWidth": 170,
+      "slot": "p5-12",
+      "key": "lastTermBalance",
+      "format": "money"
+    },
+    {
+      "page": 5,
+      "x": 259.8,
+      "y": 562.1,
+      "maxWidth": 171,
+      "slot": "p5-13",
+      "key": "balance",
+      "format": "money"
+    },
+    {
+      "page": 5,
+      "x": 264.5,
+      "y": 544.2,
+      "maxWidth": 171,
+      "slot": "p5-14",
+      "key": "nextTermBalance",
+      "format": "money"
+    },
+    {
+      "page": 5,
+      "x": 234.9,
+      "y": 526.3,
+      "maxWidth": 196,
+      "slot": "p5-15",
+      "key": "helbLoan",
+      "format": "money"
+    },
+    {
+      "page": 5,
+      "x": 113.9,
+      "y": 419.2,
+      "maxWidth": 448,
+      "slot": "p5-16",
+      "key": "referee1Name",
+      "format": "upper"
+    },
+    {
+      "page": 5,
+      "x": 124.9,
+      "y": 401.3,
+      "maxWidth": 438,
+      "slot": "p5-17",
+      "key": "referee1Address",
+      "format": "upper"
+    },
+    {
+      "page": 5,
+      "x": 178.7,
+      "y": 383.5,
+      "maxWidth": 383,
+      "slot": "p5-18",
+      "key": "referee1Phone"
+    },
+    {
+      "page": 5,
+      "x": 113.9,
+      "y": 365.5,
+      "maxWidth": 448,
+      "slot": "p5-19",
+      "key": "referee2Name",
+      "format": "upper"
+    },
+    {
+      "page": 5,
+      "x": 124.9,
+      "y": 347.8,
+      "maxWidth": 438,
+      "slot": "p5-20",
+      "key": "referee2Address",
+      "format": "upper"
+    },
+    {
+      "page": 5,
+      "x": 178.7,
+      "y": 329.9,
+      "maxWidth": 383,
+      "slot": "p5-21",
+      "key": "referee2Phone"
+    },
+    {
+      "page": 5,
+      "x": 197.2,
+      "y": 97.7,
+      "maxWidth": 131,
+      "slot": "p5-24",
+      "key": "parentName",
+      "format": "upper"
+    }
+  ],
+  "leaveBlank": [
+    {
+      "en": "S/No box at top of page 1 – filled by the NG-CDF office",
+      "sw": "Kisanduku cha S/No juu ya ukurasa wa 1 – kinajazwa na ofisi ya NG-CDF"
+    },
+    {
+      "en": "Student's signature and date (Part C 1) – the student signs and dates by hand",
+      "sw": "Sahihi na tarehe ya mwanafunzi (Sehemu C 1) – mwanafunzi hutia sahihi na tarehe mwenyewe"
+    },
+    {
+      "en": "Parent's/guardian's date and signature (Part C 2) – the parent/guardian signs by hand",
+      "sw": "Tarehe na sahihi ya mzazi/mlezi (Sehemu C 2) – mzazi/mlezi hutia sahihi mwenyewe"
+    },
+    {
+      "en": "Part D(a) Religious leader verification, name, signature, date and stamp – completed by the religious leader",
+      "sw": "Sehemu D(a) Uthibitisho wa kiongozi wa dini, jina, sahihi, tarehe na muhuri – hujazwa na kiongozi wa dini"
+    },
+    {
+      "en": "Part D(b) Chief/Assistant Chief verification, comments, signature, date and official stamp – completed by the chief or assistant chief",
+      "sw": "Sehemu D(b) Uthibitisho wa chifu/naibu chifu, maoni, sahihi, tarehe na muhuri – hujazwa na chifu au naibu chifu"
+    },
+    {
+      "en": "Part E (Polling Station Vetting Committee) – completed by the committee",
+      "sw": "Sehemu E (Kamati ya Uchunguzi ya Kituo cha Kupigia Kura) – hujazwa na kamati"
+    },
+    {
+      "en": "Part F (Constituency Education Bursary Sub-Committee, award, official stamp) – completed by the sub-committee secretary",
+      "sw": "Sehemu F (Kamati Ndogo ya Bursary ya Elimu ya Eneobunge, tuzo, muhuri) – hujazwa na katibu wa kamati ndogo"
+    }
+  ],
+  "documents": [
+    {
+      "en": "Student's transcript / report form",
+      "sw": "Karatasi ya matokeo / ripoti ya mwanafunzi"
+    },
+    {
+      "en": "Photocopy of parents'/guardians' National ID card",
+      "sw": "Nakala ya kitambulisho cha taifa cha mzazi/mlezi"
+    },
+    {
+      "en": "Photocopy of student's National ID card (mandatory for post-school students)",
+      "sw": "Nakala ya kitambulisho cha taifa cha mwanafunzi (lazima kwa wanaosoma baada ya shule ya sekondari)"
+    },
+    {
+      "en": "Photocopy of birth certificate",
+      "sw": "Nakala ya cheti cha kuzaliwa"
+    },
+    {
+      "en": "Photocopy of secondary/college/university ID card",
+      "sw": "Nakala ya kitambulisho cha shule/chuo/chuo kikuu"
+    },
+    {
+      "en": "Parents' death certificate / burial permit (mandatory for orphans)",
+      "sw": "Cheti cha kifo / kibali cha mazishi cha wazazi (lazima kwa yatima)"
+    },
+    {
+      "en": "Current fees structure (mandatory for all applicants)",
+      "sw": "Jedwali la ada la sasa (lazima kwa waombaji wote)"
+    },
+    {
+      "en": "Admission letter (mandatory for colleges and universities)",
+      "sw": "Barua ya kuandikishwa (lazima kwa vyuo na vyuo vikuu)"
+    },
+    {
+      "en": "Verification letter from area chief/sub-chief (if family status needs support)",
+      "sw": "Barua ya uthibitisho kutoka kwa chifu/naibu chifu (kuthibitisha hali ya familia)"
+    }
+  ]
+}

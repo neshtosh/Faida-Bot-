@@ -21,20 +21,13 @@ const VERIFIED_DOMAINS = [
   "grow.google",
 ];
 
-const VERIFIED_FEEDS = [
-  {
-    id: "worldbank-news",
-    name: "World Bank — News",
-    url: "https://www.worldbank.org/en/news/rss",
-    keywords: ["kenya", "africa", "grant", "fund", "youth", "sme"],
-  },
-  {
-    id: "usaid-press",
-    name: "USAID — Press Releases",
-    url: "https://www.usaid.gov/rss/press-releases.xml",
-    keywords: ["kenya", "grant", "youth", "agriculture"],
-  },
-];
+/**
+ * RSS feeds polled on refresh. Kept in step with VERIFIED_FEEDS in
+ * faida-export/src/lib/sources.js. The World Bank news feed (404) and USAID
+ * press releases (403; the agency largely closed in 2025) were removed in
+ * December 2026; add a feed back here once its URL is confirmed working.
+ */
+const VERIFIED_FEEDS: { id: string; name: string; url: string; keywords: string[] }[] = [];
 
 const FETCH_TIMEOUT_MS = 15000;
 

@@ -11,6 +11,9 @@
  *   - options: for select type, {value, label_en, label_sw}
  */
 
+const { getForm, findForm, offerHasOfficialForms } = require("../forms/registry");
+const { toField, shouldAsk } = require("../forms/questions");
+
 const PERSONAL_BASIC = [
   {
     key: "fullName",
@@ -21,7 +24,10 @@ const PERSONAL_BASIC = [
     },
     placeholder: "e.g. John Kamau Mwangi",
     validate: (v) => {
-      if (!v || v.trim().length < 4) return { valid: false, error: "Please enter at least 2 names" };
+      const name = (v || "").trim();
+      // Letters, spaces, hyphens and apostrophes only: "Wanjiru Akinyi", "O'Brien"
+      if (!/^[\p{L}][\p{L}\s.'’-]*$/u.test(name)) return { valid: false, error: "Please enter your name as it is on your ID (letters only)" };
+      if (name.split(/\s+/).length < 2) return { valid: false, error: "Please enter at least 2 names" };
       return { valid: true };
     },
   },
@@ -177,9 +183,14 @@ const BUSINESS_FIELDS = [
     },
     placeholder: "e.g. 18 (1.5 years)",
     validate: (v) => {
-      const n = parseInt(v, 10);
-      if (isNaN(n) || n < 0 || n > 600) return { valid: false, error: "Enter number of months (0–600)" };
-      return { valid: true };
+      // "18", "18 months", "1 year", "1.5 years", "miaka 2" → months
+      const n = parseFloat(String(v).replace(/[^\d.,]/g, " ").trim().replace(",", "."));
+      const years = /year|yr|mwaka|miaka/i.test(v);
+      const months = Math.round(years ? n * 12 : n);
+      if (isNaN(months) || months < 0 || months > 600) {
+        return { valid: false, error: "Enter how long, e.g. 18 months or 2 years" };
+      }
+      return { valid: true, value: String(months) };
     },
   },
   {
@@ -807,15 +818,69 @@ const BENEFIT_FORM_MAP = {
   },
 };
 
-function getFormForBenefit(benefitId) {
-  const templateId = BENEFIT_FORM_MAP._mappings[benefitId] || BENEFIT_FORM_MAP._defaultTemplate;
-  const fields = BENEFIT_FORM_MAP._templates[templateId] || BENEFIT_FORM_MAP._templates[BENEFIT_FORM_MAP._defaultTemplate];
+/** First question for offers with official forms: which form applies. */
+const PLACE_FIELD = {
+  key: "constituency",
+  label: {
+    en: "Which constituency does the family live in? (e.g. Kabondo Kasipul)",
+    sw: "Familia inaishi eneo bunge gani? (mfano Kabondo Kasipul)",
+  },
+  placeholder: "e.g. Kabondo Kasipul",
+  validate: (v) => (v.trim().length >= 3 ? { valid: true, value: v.trim() } : { valid: false, error: "Please type the constituency name" }),
+};
+
+function describe(templateId, fields, official = null) {
   return {
     templateId,
+    official,
     fieldCount: fields.length,
     estimatedMinutes: Math.max(2, Math.round(fields.length * 0.4)),
     fields,
   };
+}
+
+/**
+ * The question set for an application. templateId (stored on the
+ * application) can be:
+ * - "official:<formId>": the issuing body's own form (src/forms)
+ * - "place:<benefitId>": asking which constituency's form applies
+ * - "place-fallback:<benefitId>": no official form for that place yet
+ * - "fetching:<benefitId>": that place's form is being fetched (src/forms/ondemand.js)
+ * - a built-in template id, or nothing for the benefit's default
+ */
+function getFormForBenefit(benefitId, templateId) {
+  const defaultId = BENEFIT_FORM_MAP._mappings[benefitId] || BENEFIT_FORM_MAP._defaultTemplate;
+  const defaultFields = BENEFIT_FORM_MAP._templates[defaultId] || BENEFIT_FORM_MAP._templates[BENEFIT_FORM_MAP._defaultTemplate];
+
+  if (templateId && templateId.startsWith("official:")) {
+    const spec = getForm(templateId.slice("official:".length));
+    if (spec) return describe(templateId, [PLACE_FIELD, ...spec.questions.map(toField)], spec);
+  }
+  if (templateId && templateId.startsWith("place-fallback:")) {
+    return describe(templateId, [PLACE_FIELD, ...defaultFields]);
+  }
+  if (templateId && (templateId.startsWith("place:") || templateId.startsWith("fetching:"))) {
+    // "fetching:" = the place's official form is being fetched and mapped
+    // Size the estimate as if the default form follows
+    const form = describe(templateId, [PLACE_FIELD]);
+    return { ...form, fieldCount: defaultFields.length + 1, estimatedMinutes: Math.max(2, Math.round((defaultFields.length + 1) * 0.4)) };
+  }
+  if (!templateId && offerHasOfficialForms(benefitId)) {
+    return getFormForBenefit(benefitId, `place:${benefitId}`);
+  }
+  if (templateId && BENEFIT_FORM_MAP._templates[templateId]) {
+    return describe(templateId, BENEFIT_FORM_MAP._templates[templateId]);
+  }
+  return describe(defaultId, defaultFields);
+}
+
+/**
+ * After the place question: pick the official form for that place, or
+ * fall back to Faida's own template. Returns the new templateId.
+ */
+function resolvePlaceTemplate(benefitId, placeText) {
+  const spec = findForm(benefitId, placeText);
+  return spec ? `official:${spec.id}` : `place-fallback:${benefitId}`;
 }
 
 function getFieldLabel(field, lang) {
@@ -840,6 +905,8 @@ function validateField(field, rawValue, lang) {
 module.exports = {
   BENEFIT_FORM_MAP,
   getFormForBenefit,
+  resolvePlaceTemplate,
+  shouldAsk,
   getFieldLabel,
   validateField,
   PERSONAL_BASIC,

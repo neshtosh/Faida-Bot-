@@ -131,6 +131,8 @@ function buildDefaultSession() {
     profileComplete: false,
     aiHistory: [],
     webForm: null,
+    // Name, ID, phone… given in earlier applications (src/lib/applicant.js)
+    savedDetails: {},
     application: {
       benefitId: null,
       currentFieldIndex: 0,
@@ -206,6 +208,7 @@ function rowToSession(row) {
     consent: meta.consent || null,
     aiHistory: Array.isArray(meta.aiHistory) ? meta.aiHistory : [],
     webForm: webFormFromStorage(meta.webForm),
+    savedDetails: (meta.detailsEnc && decryptJson(meta.detailsEnc)) || {},
     application:
       p.__app && typeof p.__app === "object"
         ? {
@@ -247,6 +250,11 @@ function sessionToRow(userId, session) {
       .map((m) => ({ ...m, content: maskPii(m.content) }));
   }
   if (session.webForm) __meta.webForm = webFormForStorage(session.webForm);
+  // Reusable applicant details: encrypted, or not stored at all without a key
+  if (session.savedDetails && Object.keys(session.savedDetails).length > 0) {
+    const detailsEnc = encryptJson(session.savedDetails);
+    if (detailsEnc) __meta.detailsEnc = detailsEnc;
+  }
 
   const hasApp =
     session.application &&
@@ -315,6 +323,7 @@ function persistSession(userId, session) {
  */
 async function deleteUserData(userId) {
   sessions.delete(userId);
+  require("./formstore").deleteForms(userId);
   await (persistChains.get(userId) || Promise.resolve());
 
   const supabase = getSupabaseClient();

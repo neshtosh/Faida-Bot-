@@ -8,12 +8,12 @@
 
 require("dotenv").config();
 
-const Anthropic = require("@anthropic-ai/sdk");
 const { getBenefits } = require("./benefits-store");
 const { getCachedOpportunitiesAsBenefits } = require("./opportunities");
 const { isVerifiedUrl } = require("./sources");
 const { logger } = require("./logger");
 const { OPENAI_TOOLS, ANTHROPIC_TOOLS, executeAiTool } = require("./ai-tools");
+const { createAnthropicClient } = require("./anthropic-client");
 
 const MAX_HISTORY = 8;
 const MAX_REPLY_CHARS = 3800;
@@ -174,16 +174,17 @@ async function chatWithOpenAI(session, userMessage, history) {
   };
 }
 
-const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5";
 
-// Models that accept output_config.effort and the server-side refusal fallback.
-// An older ANTHROPIC_MODEL override is sent without them.
-const ANTHROPIC_CURRENT_MODELS = new Set([
-  "claude-opus-5-5",
-  "claude-opus-5",
-  "claude-sonnet-5-5",
-  "claude-fable-5-1",
-]);
+// What each model accepts; an unlisted (older) ANTHROPIC_MODEL gets neither.
+// Haiku 5.5 has no server-side refusal fallback.
+const ANTHROPIC_MODEL_FEATURES = {
+  "claude-haiku-5-5": { effort: true, fallbacks: false },
+  "claude-sonnet-5-5": { effort: true, fallbacks: true },
+  "claude-opus-5-5": { effort: true, fallbacks: true },
+  "claude-opus-5": { effort: true, fallbacks: true },
+  "claude-fable-5-1": { effort: true, fallbacks: true },
+};
 
 const FALLBACK_TEXT = "Sorry, I couldn't generate a response. Type MENU to continue.";
 
@@ -192,9 +193,9 @@ const FALLBACK_TEXT = "Sorry, I couldn't generate a response. Type MENU to conti
  * the OpenAI path (search, fetch, form assist), looping up to MAX_TOOL_ROUNDS.
  */
 async function chatWithAnthropic(session, userMessage, history) {
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const client = createAnthropicClient();
   const model = process.env.ANTHROPIC_MODEL || DEFAULT_ANTHROPIC_MODEL;
-  const isCurrent = ANTHROPIC_CURRENT_MODELS.has(model);
+  const features = ANTHROPIC_MODEL_FEATURES[model] || {};
 
   // Within a turn the assistant content (incl. thinking blocks) is appended
   // unchanged; across WhatsApp turns only the text history is kept.
@@ -212,15 +213,10 @@ async function chatWithAnthropic(session, userMessage, history) {
       system: buildSystemPrompt(session),
       tools: ANTHROPIC_TOOLS,
       messages,
-      ...(isCurrent
-        ? {
-            // Short WhatsApp Q&A — low effort keeps replies fast and cheap
-            output_config: { effort: "low" },
-            // On a safety decline, re-run on Anthropic's recommended fallback model
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
-          }
-        : {}),
+      // Medium effort, same as the agent
+      ...(features.effort ? { output_config: { effort: "medium" } } : {}),
+      // On a safety decline, re-run on Anthropic's recommended fallback model
+      ...(features.fallbacks ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
     });
 
     if (response.stop_reason === "refusal") {
@@ -328,4 +324,4 @@ function sanitizeReply(text) {
   return result;
 }
 
-module.exports = { isAiAvailable, getAiProvider, chatWithFaida, buildSystemPrompt };
+module.exports = { isAiAvailable, getAiProvider, chatWithFaida, buildSystemPrompt, sanitizeReply };

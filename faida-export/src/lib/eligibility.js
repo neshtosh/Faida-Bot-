@@ -198,6 +198,41 @@ function scoreBenefit(benefit, user, query = null) {
 }
 
 /**
+ * Explains a match decision in plain terms: the hard rules the user fails
+ * (which disqualify) and the soft ones that only lower the ranking.
+ */
+function explainEligibility(benefit, user) {
+  const e = benefit.eligibility || {};
+  const blockers = [];
+  const cautions = [];
+
+  if (typeof e.minAge === "number" && user.age < e.minAge) blockers.push(`minimum age is ${e.minAge}`);
+  if (typeof e.maxAge === "number" && user.age > e.maxAge) blockers.push(`maximum age is ${e.maxAge}`);
+  if (e.gender && e.gender !== "any" && user.gender !== "unknown" && e.gender !== user.gender) {
+    blockers.push(`only for ${e.gender === "female" ? "women" : "men"}`);
+  }
+  if (e.businessOwner === true && !user.businessOwner) blockers.push("only for business owners");
+  if (e.disability === true && !user.disability) blockers.push("only for persons with disabilities");
+  if (e.safaricomRequired && !user.hasSafaricom) blockers.push("needs a Safaricom line");
+
+  if (e.counties && !e.counties.includes("any") && user.county && user.county !== "Unknown") {
+    const inCounty = e.counties.some((c) => c.toLowerCase() === user.county.toLowerCase());
+    if (!inCounty) cautions.push(`mainly for ${e.counties.join(", ")}`);
+  }
+  if (e.employed !== undefined && e.employed !== "any" && e.employed !== user.employed) {
+    cautions.push(e.employed ? "aimed at people in employment" : "aimed at people not in employment");
+  }
+  if (e.groupRequired) cautions.push("you apply as a registered group");
+
+  return {
+    eligible: blockers.length === 0,
+    blockers,
+    cautions,
+    rules: e,
+  };
+}
+
+/**
  * Match a user profile against all benefits, optionally ranked by query.
  */
 function matchBenefits(userProfile, query = null) {
@@ -251,6 +286,7 @@ function formatApplicationDetails(benefit) {
 
 module.exports = {
   matchBenefits,
+  explainEligibility,
   formatBenefitCard,
   formatApplicationDetails,
   getAllBenefits,

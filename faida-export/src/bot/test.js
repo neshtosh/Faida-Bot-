@@ -4,6 +4,15 @@
  */
 
 process.env.NODE_ENV = "test";
+// Tests choose the flow themselves; dotenv won't override a key that's already set
+process.env.FAIDA_AGENT = "off";
+// Never touch the real database: test users once made up most of its rows
+process.env.SUPABASE_URL = "";
+// Saved forms go to a throwaway folder, removed when the run ends
+process.env.FAIDA_FORM_STORE_DIR = require("path").join(require("os").tmpdir(), `faida-test-forms-${process.pid}`);
+process.env.FAIDA_EXPORT_DIR = require("path").join(require("os").tmpdir(), `faida-test-exports-${process.pid}`);
+
+const fs = require("fs");
 
 const { matchBenefits, scoreQueryKeywords } = require("../lib/eligibility");
 const { isProfileComplete } = require("../lib/profile");
@@ -382,11 +391,11 @@ async function runFlowTests() {
     const oppUser = "test-opportunities-001";
     createSession(oppUser);
     const sess = await getOrCreate(oppUser);
-    const reply = replyText(await handleMessage(oppUser, "OPPORTUNITIES", sess));
+    const reply = replyText(await handleMessage(oppUser, "OPPORTUNITIES", sess)).toLowerCase();
     expect(
       reply.includes("verified") ||
         reply.includes("vilivyothibitishwa") ||
-        reply.includes("No new opportunities") ||
+        reply.includes("no new opportunities") ||
         reply.includes("admin-approved") ||
         reply.includes("zilizoidhinishwa")
     ).toBe(true);
@@ -462,6 +471,739 @@ async function runFlowTests() {
     const support = getSubmissionSupport("https://www.m-taji.co.ke/opportunities/abc-123");
     expect(support.supported).toBe(true);
     expect(support.partner).toBe("m-taji");
+  });
+
+  // ── Flow regressions (from the 23 Oct live transcript) ──────────────
+
+  async function onboard(id, answers) {
+    createSession(id);
+    for (const a of ["hi", "1", "1", ...answers]) {
+      await handleMessage(id, a, await getOrCreate(id));
+    }
+    return getOrCreate(id);
+  }
+
+  await test("A bare number after results opens that result", async () => {
+    const id = "test-flow-num";
+    await onboard(id, ["27", "1", "Nairobi", "1", "2", "3"]);
+    expect((await getOrCreate(id)).step).toBe("results");
+    const reply = replyText(await handleMessage(id, "1", await getOrCreate(id)));
+    expect(reply).toContain("How to apply");
+  });
+
+  await test("Commands still work after the AI chat took over", async () => {
+    const id = "test-flow-chat";
+    const sess = await onboard(id, ["27", "1", "Nairobi", "1", "2", "3"]);
+    sess.step = "ai_chat"; // as if the AI answered a question
+    const reply = replyText(await handleMessage(id, "D1", await getOrCreate(id)));
+    expect(reply).toContain("How to apply");
+  });
+
+  await test("Onboarding accepts natural-language answers", async () => {
+    const id = "test-flow-natural";
+    const sess = await onboard(id, [
+      "I'm 27 years old", "mimi ni mwanamke", "I live in nakuru", "1", "2", "jobs and training",
+    ]);
+    expect(sess.profile.age).toBe(27);
+    expect(sess.profile.gender).toBe("female");
+    expect(sess.profile.county).toBe("Nakuru");
+    expect(sess.profile.categoriesWanted.join(",")).toBe("employment");
+    expect(sess.step).toBe("results");
+  });
+
+  // ── From the 23 Oct application transcript ──────────────────────────
+
+  const { getFormForBenefit, validateField } = require("../lib/applications");
+  async function fillApplication(id, benefitId, stopAfter = Infinity) {
+    const sess = await onboard(id, ["27", "1", "Kiambu", "2", "2", "6"]);
+    const benefit = getBenefits().find((b) => b.id === benefitId);
+    sess.lastMatches = [{ benefit, score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const tries = ["Ian Mwaniki", "12345678", "0712345678", "a@b.co", "Faida", "skip", "A012345678Z",
+      "1", "2", "18", "150000", "Helping small businesses find funding", "3", "yes"];
+    let last = "";
+    for (let i = 0; i < 40 && (await getOrCreate(id)).step === "application" && i < stopAfter; i++) {
+      const s = await getOrCreate(id);
+      const field = getFormForBenefit(s.application.benefitId).fields[s.application.currentFieldIndex];
+      const answer = [field.placeholder, ...tries].find((v) => v && validateField(field, String(v), "en").valid) || "1";
+      last = replyText(await handleMessage(id, String(answer), s));
+    }
+    return last;
+  }
+
+  await test("Filling a long form at normal speed is not rate-limited", async () => {
+    const id = "test-rate-form";
+    const last = await fillApplication(id, "developpp-ventures");
+    expect(last.includes("a lot of messages")).toBe(false);
+    expect((await getOrCreate(id)).step).toBe("results");
+  });
+
+  await test("Blocked messages don't count toward the limit", async () => {
+    const id = "test-rate-window";
+    const sess = createSession(id);
+    const now = Date.now();
+    sess.messageTimestamps = Array.from({ length: 60 }, (_, i) => now - 290_000 + i); // full window
+    const blocked = replyText(await handleMessage(id, "MENU", await getOrCreate(id)));
+    expect(blocked).toContain("a lot of messages");
+    expect((await getOrCreate(id)).messageTimestamps.length).toBe(60); // not 61
+  });
+
+  await test("A greeting mid-application offers to continue it", async () => {
+    const id = "test-resume-greeting";
+    await fillApplication(id, "developpp-ventures", 4);
+    expect((await getOrCreate(id)).step).toBe("application");
+    const reply = replyText(await handleMessage(id, "Hi", await getOrCreate(id)));
+    expect(reply).toContain("Continue where you left off");
+  });
+
+  await test("Online-only grants end with 'apply online', not a broken USSD line", async () => {
+    const id = "test-complete-online";
+    const last = await fillApplication(id, "developpp-ventures");
+    expect(last).toContain("apply online");
+    expect(last).toContain("DOCUMENTS YOU'LL NEED");
+    expect(last.includes("USSD")).toBe(false);
+  });
+
+  const formStore = require("../lib/formstore");
+  const { deleteUserData } = require("../lib/session");
+  async function withKey(key, fn) {
+    const saved = [process.env.FAIDA_ENCRYPTION_KEY, process.env.REMINDER_ENCRYPTION_KEY];
+    if (key) process.env.FAIDA_ENCRYPTION_KEY = key;
+    else delete process.env.FAIDA_ENCRYPTION_KEY;
+    delete process.env.REMINDER_ENCRYPTION_KEY;
+    try {
+      await fn();
+    } finally {
+      [["FAIDA_ENCRYPTION_KEY", saved[0]], ["REMINDER_ENCRYPTION_KEY", saved[1]]].forEach(([k, v]) => {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      });
+    }
+  }
+
+  // ── Memory across applications (from a real chat that re-asked everything) ──
+
+  /** Completes Developpp, then opens the Ward SME Grant for the same user. */
+  async function secondApplication(id) {
+    await fillApplication(id, "developpp-ventures");
+    const sess = await getOrCreate(id);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ward-sme-grant"), score: 0, reasons: [] }];
+    sess.lastResultContext = null;
+    sess.messageTimestamps = [];
+    return replyText(await handleMessage(id, "A", await getOrCreate(id)));
+  }
+
+  await test("Memory: a second application offers the details already given, masked", async () => {
+    const id = "test-memory-offer";
+    const reply = await secondApplication(id);
+    expect(reply).toContain("I already have these details from before");
+    expect(reply).toContain("Full Name");
+    expect(reply.includes("12345678")).toBe(false); // ID shown masked
+    expect(reply).toContain("•••678");
+    expect((await getOrCreate(id)).step).toBe("application_prefill");
+  });
+
+  await test("Memory: YES reuses them and only the new questions are asked", async () => {
+    const id = "test-memory-yes";
+    await secondApplication(id);
+    const before = (await getOrCreate(id)).savedDetails;
+    const reply = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+    expect(reply).toContain("filled in");
+    const app = (await getOrCreate(id)).application;
+    expect(app.answers.fullName).toBe(before.fullName);
+    expect(app.answers.idNumber).toBe(before.idNumber);
+    const form = getFormForBenefit("ward-sme-grant");
+    const asked = form.fields[app.currentFieldIndex].key;
+    expect(["fullName", "idNumber", "phoneNumber", "businessName", "kraPin"].includes(asked)).toBe(false);
+  });
+
+  await test("Memory: NO asks every question again", async () => {
+    const id = "test-memory-no";
+    await secondApplication(id);
+    const reply = replyText(await handleMessage(id, "no", await getOrCreate(id)));
+    expect(reply).toContain("full name");
+    expect((await getOrCreate(id)).application.answers.fullName).toBe(undefined);
+  });
+
+  await test("Memory: saved details are stored encrypted", async () => {
+    await withKey("test-key", async () => {
+      const { sessionToRow } = require("../lib/session");
+      const row = sessionToRow("test-memory-enc", { step: "menu", profile: {}, savedDetails: { fullName: "Akinyi Wanjiru", idNumber: "87654321" } });
+      const stored = JSON.stringify(row);
+      expect(stored.includes("87654321")).toBe(false);
+      expect(stored.includes("Akinyi")).toBe(false);
+      expect(!!row.profile.__meta.detailsEnc).toBe(true);
+    });
+  });
+
+  await test("A fixed-amount grant fills in its amount instead of asking", async () => {
+    const id = "test-fixed-amount";
+    await secondApplication(id);
+    const app = (await getOrCreate(id)).application;
+    expect(app.answers.loanAmountRequested).toBe("50000");
+  });
+
+  await test("An in-person grant ends with where to take it, not 'apply online'", async () => {
+    const id = "test-in-person";
+    await secondApplication(id);
+    let last = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+    for (let i = 0; i < 20 && (await getOrCreate(id)).step === "application"; i++) {
+      const s = await getOrCreate(id);
+      const field = getFormForBenefit("ward-sme-grant").fields[s.application.currentFieldIndex];
+      const answer = [field.placeholder, "1", "skip", "0712345678"].find((v) => v && validateField(field, String(v), "en").valid) || "1";
+      last = replyText(await handleMessage(id, String(answer), s));
+    }
+    expect(last).toContain("apply in person");
+    expect(last).toContain("Ward Administrator");
+    expect(last.includes("apply online")).toBe(false);
+  });
+
+  await test("Every completed application comes with a PDF, and MY FORM sends it again", async () => {
+    const id = "test-summary-pdf";
+    await withKey("test-key", async () => {
+      try {
+        const sess = await onboard(id, ["27", "1", "Kiambu", "2", "2", "6"]);
+        sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "developpp-ventures"), score: 0, reasons: [] }];
+        sess.messageTimestamps = [];
+        await handleMessage(id, "A", await getOrCreate(id));
+        let result;
+        for (let i = 0; i < 30 && (await getOrCreate(id)).step === "application"; i++) {
+          const s = await getOrCreate(id);
+          const field = getFormForBenefit("developpp-ventures").fields[s.application.currentFieldIndex];
+          const answer = ["Akinyi Wanjiru Otieno", "12345678", "0712345678", "skip", "Test Ventures", "A012345678Z", "1", "18", "150000", "3"]
+            .find((v) => validateField(field, v, "en").valid) || "1";
+          result = await handleMessage(id, answer, s);
+        }
+        expect(result.document.fileName).toContain("developpp-ventures");
+        expect(fs.readFileSync(result.document.path).subarray(0, 5).toString()).toBe("%PDF-");
+        expect(result.reply).toContain("MY FORM");
+        const again = await handleMessage(id, "my form", await getOrCreate(id));
+        expect(again.document.fileName).toBe(result.document.fileName);
+      } finally {
+        formStore.deleteForms(id);
+      }
+    });
+  });
+
+  await test("A question typed instead of an answer isn't saved as the answer", async () => {
+    const id = "test-question-answer";
+    const sess = await onboard(id, ["27", "1", "Kiambu", "2", "2", "6"]);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "developpp-ventures"), score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const reply = replyText(await handleMessage(id, "What other opportunities are there for me?", await getOrCreate(id)));
+    expect(reply).toContain("looks like a question");
+    expect((await getOrCreate(id)).application.answers.fullName).toBe(undefined);
+    expect(replyText(await handleMessage(id, "Akinyi 2024", await getOrCreate(id)))).toContain("letters only");
+    expect((await getOrCreate(id)).application.answers.fullName).toBe(undefined);
+  });
+
+  // ── Official paper forms ────────────────────────────────────────────
+
+  const BURSARY_ANSWERS = {
+    constituency: "Kabondo Kasipul", studentName: "Test Student", gender: "female", dateOfBirth: "14/3/2009",
+    schoolName: "Test High School", admissionNumber: "4521", yearOfStudy: "Form 3", schoolCategory: "county",
+    totalFees: "45,000", feesPaid: "15k", subCounty: "Kabondo Kasipul", ward: "Kojwach", parentName: "Test Parent",
+    parentId: "23456789", parentPhone: "0712345678", fatherAlive: "late", disability: "no", poorHousehold: "ndio",
+    paidBy: "mama", prevNgcdf: "no",
+  };
+  async function fillBursary(id, place) {
+    const sess = await onboard(id, ["27", "2", "Homa Bay", "2", "2", "6"]);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ngcdf-bursary"), score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    let result;
+    for (let i = 0; i < 60 && (await getOrCreate(id)).step === "application"; i++) {
+      const app = (await getOrCreate(id)).application;
+      const field = getFormForBenefit(app.benefitId, app.templateId).fields[app.currentFieldIndex];
+      const byType = { choice: "1", money: "10000", number: "2", phone: "0712345678", kenyanId: "23456789", date: "01/01/2010" };
+      const answer = field.key === "constituency"
+        ? place
+        : BURSARY_ANSWERS[field.key] ?? (field.optional ? "skip" : byType[field.type] || "Test answer");
+      result = await handleMessage(id, answer, await getOrCreate(id));
+    }
+    return result;
+  }
+
+  await test("Official form: the constituency picks the form and the filled PDF is attached", async () => {
+    const result = await fillBursary("test-official-form", "Kabondo Kasipul");
+    expect(result.reply).toContain("Your form is ready");
+    expect(result.reply).toContain("chief");
+    // This form is for FY 2024/2025, so the user is told to check it's still accepted
+    expect(result.reply).toContain("FY 2024/2025 form");
+    expect(result.document.fileName).toContain("ngcdf-kabondo-kasipul-secondary");
+    expect(require("fs").existsSync(result.document.path)).toBe(true);
+    require("fs").unlinkSync(result.document.path);
+  });
+
+  await test("Official form: a second constituency's form (Kapseret) fills too", async () => {
+    const result = await fillBursary("test-official-kapseret", "Kapseret");
+    expect(result.document.fileName).toContain("ngcdf-kapseret-secondary");
+    expect(result.reply).toContain("Kapseret");
+    require("fs").unlinkSync(result.document.path);
+  });
+
+  await test("Official form: an unmapped constituency falls back to Faida's summary", async () => {
+    const id = "test-official-fallback";
+    await onboard(id, ["27", "2", "Homa Bay", "2", "2", "6"]);
+    const sess = await getOrCreate(id);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ngcdf-bursary"), score: 0, reasons: [] }];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const reply = replyText(await handleMessage(id, "Westlands", await getOrCreate(id)));
+    expect(reply).toContain("don't have Westlands's own form");
+    expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
+  });
+
+  // ── Forms on demand: an unseen constituency's form is fetched and mapped ──
+  // The fetch-and-map step is stubbed: "mapping" copies the Kapseret form in
+  // as Testplace's, so no network or API is used.
+  const ondemand = require("../forms/ondemand");
+  const { resumeAfterFormFetch } = require("./handler");
+  const { reloadForms, FORMS_DIR } = require("../forms/registry");
+  const path = require("path");
+  const TEST_FORM_DIR = path.join(FORMS_DIR, "ngcdf-testplace-secondary");
+  function stubMappedTestplace() {
+    fs.mkdirSync(TEST_FORM_DIR, { recursive: true });
+    fs.copyFileSync(path.join(FORMS_DIR, "ngcdf-kapseret-secondary", "template.pdf"), path.join(TEST_FORM_DIR, "template.pdf"));
+    const spec = JSON.parse(fs.readFileSync(path.join(FORMS_DIR, "ngcdf-kapseret-secondary", "spec.json"), "utf8"));
+    fs.writeFileSync(path.join(TEST_FORM_DIR, "spec.json"), JSON.stringify({ ...spec, id: "ngcdf-testplace-secondary", title: "NG-CDF Testplace Bursary Form", scope: { constituency: "Testplace" } }));
+  }
+  async function waitForFetch(id, place, runner) {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    let resumed = null;
+    let done;
+    const finished = new Promise((r) => (done = r));
+    ondemand._setRunnerForTests(async () => { await gate; return runner(); });
+    ondemand.setFormReadyNotifier(async ({ userId }) => {
+      resumed = resumeAfterFormFetch(userId, await getOrCreate(userId));
+      done();
+    });
+    await onboard(id, ["27", "2", "Homa Bay", "2", "2", "6"]);
+    const sess = await getOrCreate(id);
+    sess.lastMatches = [{ benefit: getBenefits().find((b) => b.id === "ngcdf-bursary"), score: 0, reasons: [] }];
+    sess.messageTimestamps = [];
+    await handleMessage(id, "A", await getOrCreate(id));
+    const first = replyText(await handleMessage(id, place, await getOrCreate(id)));
+    return { first, release, finished, resumed: () => resumed };
+  }
+  function cleanupOnDemand() {
+    ondemand._setRunnerForTests(null);
+    ondemand.setFormReadyNotifier(null);
+    fs.rmSync(TEST_FORM_DIR, { recursive: true, force: true });
+    reloadForms();
+  }
+
+  await test("Forms on demand: an unseen constituency's form is fetched, then the questions start", async () => {
+    const id = "test-ondemand-live";
+    try {
+      const run = await waitForFetch(id, "Testplace", () => {
+        stubMappedTestplace();
+        return { status: "live", formId: "ngcdf-testplace-secondary" };
+      });
+      expect(run.first).toContain("official bursary form");
+      expect((await getOrCreate(id)).application.templateId).toBe("fetching:ngcdf-bursary");
+      // Messages while it's fetching get a holding reply, not a question
+      expect(replyText(await handleMessage(id, "are you there", await getOrCreate(id)))).toContain("Still getting Testplace's form");
+      run.release();
+      await run.finished;
+      expect(run.resumed()).toContain("I have the official *NG-CDF Testplace Bursary Form*");
+      const app = (await getOrCreate(id)).application;
+      expect(app.templateId).toBe("official:ngcdf-testplace-secondary");
+      expect(app.currentFieldIndex).toBe(1);
+      expect(app.answers.constituency).toBe("Testplace");
+    } finally {
+      cleanupOnDemand();
+    }
+  });
+
+  await test("Forms on demand: nothing published falls back to Faida's summary", async () => {
+    const id = "test-ondemand-missing";
+    try {
+      const run = await waitForFetch(id, "Nowhereville", () => ({ status: "not-found" }));
+      run.release();
+      await run.finished;
+      expect(run.resumed()).toContain("don't have Nowhereville's own form");
+      expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
+      // A miss is remembered, so the next person isn't made to wait for it again
+      expect(ondemand.canFetch("Nowhereville")).toBe(false);
+    } finally {
+      cleanupOnDemand();
+    }
+  });
+
+  await test("Forms on demand: SKIP while waiting carries on without the form", async () => {
+    const id = "test-ondemand-skip";
+    try {
+      const run = await waitForFetch(id, "Slowplace", () => ({ status: "not-found" }));
+      const reply = replyText(await handleMessage(id, "skip", await getOrCreate(id)));
+      expect(reply).toContain("don't have Slowplace's own form");
+      expect((await getOrCreate(id)).application.templateId).toBe("place-fallback:ngcdf-bursary");
+      run.release();
+      await run.finished;
+      expect(run.resumed()).toBe(null); // already moved on: no second message
+    } finally {
+      cleanupOnDemand();
+    }
+  });
+
+  // ── Saved forms: MY FORM sends a filled form again ──
+  await test("Saved forms: a completed form is kept, encrypted, and MY FORM sends it again", async () => {
+    const id = "test-myform";
+    await withKey("test-key", async () => {
+      try {
+        const done = await fillBursary(id, "Kabondo Kasipul");
+        expect(done.reply).toContain("reply *MY FORM* anytime");
+        const original = fs.readFileSync(done.document.path);
+        fs.unlinkSync(done.document.path);
+        // Stored encrypted: the file on disk isn't a readable PDF
+        const dir = path.join(formStore.STORE_DIR, require("../lib/privacy").hashUserId(id));
+        const stored = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8");
+        expect(stored.includes("%PDF")).toBe(false);
+        expect(stored.includes("Test Student")).toBe(false);
+
+        const again = await handleMessage(id, "my form", await getOrCreate(id));
+        expect(again.reply).toContain("Here's your");
+        expect(fs.readFileSync(again.document.path).equals(original)).toBe(true);
+        expect(again.document.fileName).toBe(done.document.fileName);
+        fs.unlinkSync(again.document.path);
+
+        expect(replyText(await handleMessage(id, "MY FORM 2", await getOrCreate(id)))).toContain("You have 1 saved form");
+        expect(replyText(await handleMessage(id, "fomu yangu", await getOrCreate(id)))).toContain("again");
+      } finally {
+        formStore.deleteForms(id);
+        fs.readdirSync(require("../lib/pdfexport").EXPORT_DIR).filter((f) => f.startsWith("resend-")).forEach((f) => fs.unlinkSync(path.join(require("../lib/pdfexport").EXPORT_DIR, f)));
+      }
+    });
+  });
+
+  await test("Saved forms: without an encryption key nothing is kept or promised", async () => {
+    const id = "test-myform-nokey";
+    await withKey(null, async () => {
+      const done = await fillBursary(id, "Kabondo Kasipul");
+      fs.unlinkSync(done.document.path);
+      expect(done.reply.includes("MY FORM")).toBe(false);
+      expect(formStore.listForms(id).length).toBe(0);
+      expect(replyText(await handleMessage(id, "my form", await getOrCreate(id)))).toContain("don't have any saved forms");
+    });
+  });
+
+  await test("Saved forms: expired copies are swept and DELETE MY DATA removes the rest", async () => {
+    const id = "test-myform-expiry";
+    await withKey("test-key", async () => {
+      const pdf = Buffer.from("%PDF-1.4 test");
+      formStore.saveForm(id, pdf, { fileName: "a.pdf", title: "Old form" });
+      formStore.saveForm(id, pdf, { fileName: "b.pdf", title: "New form" });
+      const dir = path.join(formStore.STORE_DIR, require("../lib/privacy").hashUserId(id));
+      // Backdate one copy past the retention period
+      const [newest, oldest] = fs.readdirSync(dir).sort().reverse();
+      const old = Date.now() - (formStore.retentionDays() + 1) * 86400000;
+      fs.renameSync(path.join(dir, oldest), path.join(dir, `${old}-${oldest.split("-")[1]}`));
+      expect(formStore.listForms(id).length).toBe(1);
+      expect(formStore.sweepExpiredForms() >= 1).toBe(true);
+      expect(fs.readdirSync(dir).length).toBe(1);
+      expect(fs.readdirSync(dir)[0]).toBe(newest);
+      await deleteUserData(id);
+      expect(fs.existsSync(dir)).toBe(false);
+    });
+  });
+
+  await test("Answering 'Form 3' inside a form isn't taken as the FORM command", async () => {
+    const id = "test-form-word";
+    await fillBursary(id, "Kabondo Kasipul").then((r) => r.document && require("fs").unlinkSync(r.document.path));
+    // fillBursary answers "Form 3" for the year of study; reaching the end proves it was accepted
+    expect((await getOrCreate(id)).step).toBe("results");
+  });
+
+  // ── Claude agent (phase 1) — scripted fake client, no API calls ─────
+
+  const Anthropic = require("@anthropic-ai/sdk");
+  const { setClientForTests } = require("../agent/agent");
+  const fakeClaude = (script) => {
+    const calls = [];
+    return {
+      calls,
+      beta: {
+        messages: {
+          create: async (req) => {
+            calls.push(JSON.parse(JSON.stringify(req)));
+            const next = script.shift();
+            if (next instanceof Error) throw next;
+            return next;
+          },
+        },
+      },
+    };
+  };
+  const toolUse = (name, input) => ({
+    stop_reason: "tool_use",
+    content: [{ type: "tool_use", id: `tu_${name}_${Math.random()}`, name, input }],
+    usage: {},
+  });
+  const say = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage: {} });
+  async function withAgent(script, fn) {
+    const fake = fakeClaude(script);
+    process.env.FAIDA_AGENT = "claude";
+    setClientForTests(fake);
+    try {
+      await fn(fake);
+    } finally {
+      delete process.env.FAIDA_AGENT;
+      setClientForTests(null);
+    }
+  }
+
+  // Natural flow: a consented user mid-conversation (step "chat")
+  function naturalUser(id, profile = {}) {
+    const sess = createSession(id);
+    Object.assign(sess, {
+      step: "chat", language: "en", consent: { version: CONSENT_VERSION }, profile,
+    });
+    return sess;
+  }
+
+  await test("Natural: STOP turns messages off without asking the model", async () => {
+    const id = "test-natural-stop";
+    naturalUser(id, { age: 30, gender: "female", county: "Kisumu", employed: false, businessOwner: false, disability: false, categoriesWanted: ["financial"] });
+    await withAgent([], async (fake) => {
+      const reply = replyText(await handleMessage(id, "STOP", await getOrCreate(id)));
+      expect(reply).toContain("reminders turned OFF");
+      expect(fake.calls.length).toBe(0);
+      expect((await getOrCreate(id)).remindersOptIn).toBe(false);
+    });
+  });
+
+  await test("Natural: first message is kept through the privacy notice", async () => {
+    const id = "test-natural-intent";
+    createSession(id);
+    await withAgent([say("Thanks! Happy to help with a loan. How old are you, and which county are you in?")], async (fake) => {
+      const welcome = replyText(await handleMessage(id, "Hi, I need a loan for my salon", await getOrCreate(id)));
+      expect(welcome).toContain("Hi, I'm Faida");
+      expect(fake.calls.length).toBe(0); // consent before any model call
+      const reply = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+      expect(reply).toContain("loan");
+      expect(JSON.stringify(fake.calls[0].messages)).toContain("loan for my salon");
+      const sess = await getOrCreate(id);
+      expect(sess.step).toBe("chat");
+      expect(sess.consent.version).toBe(CONSENT_VERSION);
+    });
+  });
+
+  await test("Natural: a silent turn after tool calls is asked for its reply", async () => {
+    const id = "test-natural-silent";
+    naturalUser(id);
+    await withAgent(
+      [
+        toolUse("update_profile", {
+          age: null, gender: null, county: null, employment: "business_owner",
+          disability: null, interests: ["financial"], language: null,
+        }),
+        { stop_reason: "end_turn", content: [], usage: {} }, // no words
+        say("Got it, money for the salon. How old are you?"),
+      ],
+      async (fake) => {
+        const reply = replyText(await handleMessage(id, "I need a loan for my salon", await getOrCreate(id)));
+        expect(reply).toContain("How old are you");
+        expect(fake.calls.length).toBe(3);
+      }
+    );
+  });
+
+  await test("Natural: a Kiswahili first message gets the Kiswahili welcome", async () => {
+    const id = "test-natural-sw";
+    createSession(id);
+    await withAgent([], async () => {
+      const reply = replyText(await handleMessage(id, "habari, nataka msaada wa biashara", await getOrCreate(id)));
+      expect(reply).toContain("mimi ni Faida");
+      expect((await getOrCreate(id)).language).toBe("sw");
+    });
+  });
+
+  await test("Natural: sentences fill several fields and a bare number reaches the agent", async () => {
+    const id = "test-natural-onboard";
+    naturalUser(id);
+    await withAgent(
+      [
+        toolUse("update_profile", {
+          age: null, gender: "female", county: "Kisumu", employment: "business_owner",
+          disability: null, interests: ["financial"], language: null,
+        }),
+        say("Got it. How old are you?"),
+        toolUse("update_profile", {
+          age: 27, gender: null, county: null, employment: null, disability: null, interests: null, language: null,
+        }),
+        say("Thanks. Do you have a disability?"),
+      ],
+      async (fake) => {
+        await handleMessage(id, "I'm a woman from Kisumu, I sell vegetables and need money for stock", await getOrCreate(id));
+        const reply = replyText(await handleMessage(id, "27", await getOrCreate(id)));
+        expect(reply).toContain("disability");
+        expect(fake.calls[0].model).toBe("claude-sonnet-5-5");
+        expect(fake.calls[0].output_config.effort).toBe("medium");
+        expect(fake.calls[0].fallbacks).toBe("default"); // Sonnet 5.5 supports the refusal fallback
+        expect(fake.calls[0].messages.at(-1).role).toBe("system");
+        const sess = await getOrCreate(id);
+        expect(sess.profile.age).toBe(27);
+        expect(sess.profile.county).toBe("Kisumu");
+        expect(sess.step).toBe("chat");
+      }
+    );
+  });
+
+  await test("Natural: if Claude is down during onboarding, the questionnaire takes over", async () => {
+    const id = "test-natural-down";
+    createSession(id);
+    await withAgent([new Error("network down")], async () => {
+      await handleMessage(id, "hi", await getOrCreate(id));
+      const reply = replyText(await handleMessage(id, "yes", await getOrCreate(id)));
+      expect(reply).toContain("How old are you");
+      expect((await getOrCreate(id)).step).toBe("ask_age");
+      await handleMessage(id, "27", await getOrCreate(id)); // no model needed
+      expect((await getOrCreate(id)).step).toBe("ask_gender");
+    });
+  });
+
+  await test("Agent: free text after results finds and shows offers; numbers still pick", async () => {
+    const id = "test-agent-browse";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    await withAgent(
+      [
+        toolUse("find_offers", { query: "loan for my salon", category: null }),
+        (() => {
+          // present the first two ids that find_offers returned
+          const ids = matchBenefits(
+            { age: 27, gender: "male", county: "Nairobi", employed: false, businessOwner: true,
+              disability: false, hasSafaricom: true, categoriesWanted: ["financial", "health", "employment", "legal", "housing"] },
+            "loan for my salon"
+          ).slice(0, 2).map((m) => m.benefit.id);
+          return toolUse("present_offers", { offer_ids: ids });
+        })(),
+        say("Here are two that fit a salon:"),
+      ],
+      async () => {
+        const reply = replyText(await handleMessage(id, "I need a loan for my salon", await getOrCreate(id)));
+        expect(reply).toContain("Here are two");
+        expect(reply).toContain("1.");
+        const sess = await getOrCreate(id);
+        expect(sess.lastMatches.length).toBe(2);
+        expect(sess.step).toBe("results");
+      }
+    );
+    // Fast path, no model: "1" opens the first offer the agent showed
+    const first = (await getOrCreate(id)).lastMatches[0].benefit.name;
+    const detail = replyText(await handleMessage(id, "1", await getOrCreate(id)));
+    expect(detail).toContain(first);
+  });
+
+  await test("Agent: start_application hands off to the guided form", async () => {
+    const id = "test-agent-apply";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    const target = (await getOrCreate(id)).lastMatches[0].benefit;
+    await withAgent(
+      [toolUse("start_application", { offer_id: target.id }), say("Sawa, let's start.")],
+      async () => {
+        const reply = replyText(await handleMessage(id, "I want to apply for that one", await getOrCreate(id)));
+        expect(reply).toContain("Sawa, let's start.");
+        const sess = await getOrCreate(id);
+        expect(sess.step).toBe("application");
+        expect(sess.application.benefitId).toBe(target.id);
+      }
+    );
+  });
+
+  await test("Agent: 'send my answers as a document' sends the completed form, not a new application", async () => {
+    const id = "test-agent-sendform";
+    await withKey("test-key", async () => {
+      try {
+        await fillApplication(id, "developpp-ventures");
+        const done = (await getOrCreate(id)).application.completedApps;
+        expect(done.length).toBe(1);
+        await withAgent([toolUse("send_saved_form", { which: null }), say("Here's your application as a PDF.")], async (fake) => {
+          const result = await handleMessage(id, "Can you send my answers to me in a document", await getOrCreate(id));
+          expect(result.reply).toContain("Here's your application");
+          expect(result.document.fileName).toContain("developpp-ventures");
+          // The model was told what's already done
+          expect(JSON.stringify(fake.calls[0].messages)).toContain(done[0].refCode);
+          expect((await getOrCreate(id)).step === "application").toBe(false);
+        });
+      } finally {
+        formStore.deleteForms(id);
+      }
+    });
+  });
+
+  await test("Agent: going ahead with a half-filled application resumes it without asking again", async () => {
+    const id = "test-agent-resume";
+    await fillApplication(id, "developpp-ventures", 3);
+    const sess = await getOrCreate(id);
+    expect(sess.step).toBe("application");
+    sess.step = "results"; // they wandered off to the list, then came back
+    await withAgent([toolUse("start_application", { offer_id: "developpp-ventures" }), say("Let's carry on.")], async () => {
+      const reply = replyText(await handleMessage(id, "Let us proceed", await getOrCreate(id)));
+      expect(reply).toContain("Picking up your");
+      expect(reply.includes("Start fresh")).toBe(false);
+      expect((await getOrCreate(id)).step).toBe("application");
+    });
+  });
+
+  await test("Agent: refusals and API errors leave the user a clear reply", async () => {
+    const id = "test-agent-errors";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    await withAgent([{ stop_reason: "refusal", content: [], usage: {} }], async () => {
+      const reply = replyText(await handleMessage(id, "something odd", await getOrCreate(id)));
+      expect(reply).toContain("can't help with that");
+    });
+    await withAgent([new Error("network down")], async () => {
+      const reply = replyText(await handleMessage(id, "hello there friend", await getOrCreate(id)));
+      expect(reply.length).toBeGreaterThan(10);
+      expect((await getOrCreate(id)).step).toBe("results");
+    });
+  });
+
+  await test("Agent: after asking about an offer not in the list, A applies for that offer", async () => {
+    const id = "test-agent-focus";
+    await onboard(id, ["27", "2", "Kisumu", "2", "2", "1"]);
+    const sess = await getOrCreate(id);
+    const shownIds = sess.lastMatches.slice(0, 6).map((m) => m.benefit.id);
+    const target = getBenefits().find((b) => !shownIds.includes(b.id) && b.category === "financial");
+    await withAgent(
+      [toolUse("check_eligibility", { offer_id: target.id }), say("Yes, you qualify. Type A to apply.")],
+      async () => {
+        await handleMessage(id, `do I qualify for ${target.name}?`, await getOrCreate(id));
+      }
+    );
+    // The numbers the user saw are unchanged…
+    const after = await getOrCreate(id);
+    expect(after.lastMatches.slice(0, shownIds.length).map((m) => m.benefit.id).join()).toBe(shownIds.join());
+    // …and A (fast path, no model) applies for the offer they asked about
+    await handleMessage(id, "A", after);
+    expect((await getOrCreate(id)).application.benefitId).toBe(target.id);
+  });
+
+  await test("Agent: PINs are removed before the message reaches the model", async () => {
+    const id = "test-agent-pin";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    await withAgent([say("Please never share your PIN.")], async (fake) => {
+      await handleMessage(id, "can you apply with my M-Pesa PIN 4821?", await getOrCreate(id));
+      const sent = JSON.stringify(fake.calls[0].messages);
+      expect(sent.includes("4821")).toBe(false);
+      expect(JSON.stringify((await getOrCreate(id)).aiHistory).includes("4821")).toBe(false);
+    });
+  });
+
+  await test("Agent: falls back to inline state if system messages are rejected", async () => {
+    const id = "test-agent-inline";
+    await onboard(id, ["27", "1", "Nairobi", "2", "2", "6"]);
+    const rejected = Object.create(Anthropic.BadRequestError.prototype);
+    rejected.message = "messages: role 'system' is not supported on this model";
+    await withAgent([rejected, say("Hi again!")], async (fake) => {
+      const reply = replyText(await handleMessage(id, "hello again friend", await getOrCreate(id)));
+      expect(reply).toContain("Hi again");
+      const retry = fake.calls[1].messages.at(-1);
+      expect(retry.role).toBe("user");
+      expect(retry.content).toContain("<faida_state>");
+    });
   });
 
   // ── Privacy / data protection ──────────────────────────────────────
@@ -589,6 +1331,66 @@ async function runFlowTests() {
     expect(masked.includes("345 678")).toBe(false);
     expect(masked.includes("jane@example.com")).toBe(false);
     expect(maskPii("I am 25 years old")).toBe("I am 25 years old");
+  });
+
+  // ── Automatic form mapping: measuring and checking (no API calls) ──
+  const { analyseForm } = require("../forms/geometry");
+  const { checkSpec, nudgeOffLabels } = require("../forms/checks");
+  const { resolvePlacement } = require("../forms/mapper");
+  const { loadForms, getForm } = require("../forms/registry");
+  const formSample = (spec) =>
+    Object.fromEntries(spec.questions.map((q) => [q.key, { choice: (q.options || [])[0], money: "45000", number: "3", phone: "0712345678", kenyanId: "12345678", date: "14/03/2009" }[q.type] || "Wanjiru Akinyi Otieno"]));
+
+  await test("Form mapping: the live forms pass the measured checks", async () => {
+    for (const f of loadForms()) {
+      const pages = await analyseForm(fs.readFileSync(f.templatePath));
+      const errors = (await checkSpec(f, pages, formSample(f))).filter((i) => i.level === "error");
+      expect(errors.map((e) => e.message).join("; ")).toBe("");
+    }
+  });
+
+  await test("Form mapping: measured blanks line up with hand-checked positions", async () => {
+    const form = getForm("ngcdf-kabondo-kasipul-secondary");
+    const pages = await analyseForm(fs.readFileSync(form.templatePath));
+    const slots = new Map(pages.flatMap((pg) => pg.slots.map((s) => [s.id, s])));
+    // The NG-CDF amount cell and the "Parent" tick box on page 2
+    const amount = form.placements.find((p) => p.key === "prevNgcdfAmount");
+    const cell = [...slots.values()].find((s) => s.page === 2 && Math.abs(s.x - amount.x) < 4 && Math.abs(s.y - amount.y) < 4);
+    expect(!!cell).toBe(true);
+    const parent = form.placements.find((p) => p.tick?.equals === "parent");
+    const box = [...slots.values()].find((s) => s.page === 2 && s.kind === "box" && Math.abs(s.x - (parent.x + 3.65)) < 4 && Math.abs(s.y - parent.y) < 4);
+    const resolved = resolvePlacement({ slot: box.id, tickKey: "paidBy", tickEquals: "parent" }, slots);
+    expect(Math.abs(resolved.x - parent.x) < 4 && Math.abs(resolved.y - parent.y) < 4).toBe(true);
+  });
+
+  await test("Form mapping: an answer written over its label is caught, then moved off it", async () => {
+    const form = JSON.parse(JSON.stringify(getForm("ngcdf-kapseret-secondary")));
+    const pages = await analyseForm(fs.readFileSync(form.templatePath));
+    const p = form.placements.find((x) => x.key === "motherOccupation");
+    p.x -= 8;
+    const sample = formSample(form);
+    const before = await checkSpec(form, pages, sample);
+    expect(before.some((i) => i.code === "overlaps-text")).toBe(true);
+    expect(await nudgeOffLabels(form, pages, sample)).toBe(1);
+    const after = await checkSpec(form, pages, sample);
+    expect(after.some((i) => i.code === "overlaps-text")).toBe(false);
+  });
+
+  await test("Form discovery: constituency names map to NG-CDF site names", () => {
+    const { siteSlugs } = require("../forms/discover");
+    expect(siteSlugs("Kabondo Kasipul Constituency").join(",")).toBe("kabondo-kasipul,kabondokasipul");
+    expect(siteSlugs("NG-CDF Kapseret").join(",")).toBe("kapseret");
+    expect(siteSlugs("").length).toBe(0);
+  });
+
+  await test("Form mapping: unknown keys block publishing; unplaced questions are reported", async () => {
+    const form = JSON.parse(JSON.stringify(getForm("ngcdf-kapseret-secondary")));
+    const pages = await analyseForm(fs.readFileSync(form.templatePath));
+    form.placements = form.placements.filter((x) => x.key !== "studentName");
+    form.placements.push({ page: 1, x: 300, y: 20, key: "madeUpKey" });
+    const codes = (await checkSpec(form, pages, formSample(form))).map((i) => i.code);
+    expect(codes.includes("unknown-key")).toBe(true);
+    expect(codes.includes("unplaced")).toBe(true);
   });
 }
 
@@ -821,6 +1623,8 @@ async function runPilotTests() {
 }
 
 runFlowTests().then(runPilotTests).then(() => {
+  fs.rmSync(process.env.FAIDA_FORM_STORE_DIR, { recursive: true, force: true });
+  fs.rmSync(process.env.FAIDA_EXPORT_DIR, { recursive: true, force: true });
   console.log("\n" + "─".repeat(50));
   console.log(`\n  Results: ${passed} passed, ${failed} failed`);
   if (failed === 0) {
