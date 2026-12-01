@@ -2,12 +2,8 @@
 
 import { useFormState, useFormStatus } from "react-dom";
 import { createOrganisationAction, type CreateOrgState } from "@/app/(admin)/organisations/actions";
+import { ORG_KINDS as KINDS } from "@/lib/pilot/kinds";
 
-const KINDS = [
-  ["county", "County or ward"], ["national", "National programme or agency"], ["ngo", "NGO or community group"],
-  ["foundation", "Foundation or development partner"], ["sacco", "SACCO, co-op, bank or insurer"],
-  ["employer", "Employer, college or training provider"], ["other", "Other"],
-];
 
 function Submit() {
   const { pending } = useFormStatus();

@@ -27,7 +27,7 @@ export interface PilotStore {
 export const TABLES = [
   "organisations", "org_members", "programmes", "people", "participations",
   "consents", "programme_applications", "decisions", "programme_sessions",
-  "attendance", "cases", "participation_events", "outbox",
+  "attendance", "cases", "participation_events", "outbox", "programme_enquiries",
 ];
 
 function defaultsFor(table: string, now: string): Record<string, unknown> {
@@ -55,6 +55,10 @@ function defaultsFor(table: string, now: string): Record<string, unknown> {
     };
     case "participation_events": return { summary: "", detail_enc: null, actor: "faida", created_at: now };
     case "outbox": return { participation_id: null, params: {}, status: "queued", attempts: 0, error: null, created_at: now, sent_at: null };
+    case "programme_enquiries": return {
+      status: "new", organisation_kind: "other", contact_role: "", contact_phone: "", details: {}, notes: "",
+      org_id: null, programme_id: null, created_at: now, updated_at: now,
+    };
     default: return {};
   }
 }
@@ -68,7 +72,7 @@ const UNIQUE: Record<string, string[][]> = {
   cases: [["reference"]],
 };
 
-const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases"]);
+const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries"]);
 
 export class DuplicateError extends Error {
   code = "23505";

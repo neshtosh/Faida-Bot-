@@ -4,8 +4,8 @@ import { ORG_COOKIE, verifyOrgSessionToken } from "@/lib/pilot/orgSession";
 
 // Routes reachable without an admin session. "/" (organisations) and "/people" are the
 // public site (see rewrites in next.config.js) and its assets live under /site. /api/cron/scrape
-// checks CRON_SECRET itself.
-const PUBLIC_PATHS = ["/", "/people", "/login", "/api/auth/login", "/api/auth/logout", "/api/cron/scrape", "/org/login"];
+// checks CRON_SECRET itself. "/tell-us" is the public programme enquiry form.
+const PUBLIC_PATHS = ["/", "/people", "/login", "/api/auth/login", "/api/auth/logout", "/api/cron/scrape", "/org/login", "/tell-us"];
 
 // The organisation workspace (docs/PILOT.md) has its own staff login, separate
 // from Faida's admin login. Pages check the member's role and organisation again.
