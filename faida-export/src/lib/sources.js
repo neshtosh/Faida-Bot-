@@ -28,21 +28,13 @@ const VERIFIED_DOMAINS = [
   "grow.google",
 ];
 
-/** Official RSS/Atom feeds to poll for new announcements. */
-const VERIFIED_FEEDS = [
-  {
-    id: "worldbank-news",
-    name: "World Bank — News",
-    url: "https://www.worldbank.org/en/news/rss",
-    keywords: ["kenya", "africa", "grant", "fund", "youth", "sme"],
-  },
-  {
-    id: "usaid-press",
-    name: "USAID — Press Releases",
-    url: "https://www.usaid.gov/rss/press-releases.xml",
-    keywords: ["kenya", "grant", "youth", "agriculture"],
-  },
-];
+/**
+ * Official RSS/Atom feeds to poll for new announcements. Each entry:
+ * { id, name, url, keywords }. The World Bank news feed (404) and USAID
+ * press releases (403; the agency largely closed in 2025) were removed in
+ * December 2026; add a feed back here once its URL is confirmed working.
+ */
+const VERIFIED_FEEDS = [];
 
 /**
  * Returns true if a URL belongs to a verified source domain.

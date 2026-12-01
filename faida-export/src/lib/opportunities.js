@@ -276,7 +276,7 @@ async function scrapeRawSources() {
       const result = await fetchMtajiOpportunities();
       fromMtaji = result.opportunities;
     } catch (err) {
-      logger.warn({ event: "mtaji_fetch_failed", err: err.message }, "M-Taji fetch failed");
+      logger.warn({ event: "mtaji_fetch_failed", err: err.message, cause: err.cause?.code || err.cause?.message }, "M-Taji fetch failed");
     }
   }
 
@@ -352,7 +352,7 @@ async function refreshOpportunities() {
       fromMtaji = result.opportunities;
       mtajiOk = result.ok;
     } catch (err) {
-      logger.warn({ event: "mtaji_fetch_failed", err: err.message }, "M-Taji fetch failed");
+      logger.warn({ event: "mtaji_fetch_failed", err: err.message, cause: err.cause?.code || err.cause?.message }, "M-Taji fetch failed");
     }
   }
 
