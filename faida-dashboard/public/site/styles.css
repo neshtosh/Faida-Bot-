@@ -484,3 +484,14 @@ main > section, main > header { overflow-x: clip; }
 /* people page, phones: the hero stamp sat under the EN/SW switch; line it up with the brand row instead */
 @media (max-width: 899px) { .stamp { bottom: auto; top: -5.4rem; width: 5rem; } }
 .trio h3 a::after { margin-left: 0.35em; }
+
+/* v3.3: role entry points under the organisations hero button */
+.paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-5); margin-top: var(--sp-2); max-width: 46rem; }
+.paths a { display: grid; gap: 2px; align-content: start; min-height: 2.75rem; padding-top: var(--sp-3); border-top: 2px solid var(--line); text-decoration: none; color: inherit; }
+.paths b { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; font-size: 1rem; }
+.paths b::after { content: "↓"; margin-left: 0.35em; color: var(--cobalt); }
+.paths span { font-size: 0.875rem; line-height: 1.35; color: var(--soft); }
+.paths a:hover b, .paths a:focus-visible b { text-decoration: underline; }
+.trio__for { font-size: 0.875rem; font-weight: 600; color: var(--soft); margin-top: calc(-1 * var(--sp-2)); }
+@media (max-width: 899px) { .paths { grid-template-columns: 1fr; } }
+.trio h3 a { display: block; }
