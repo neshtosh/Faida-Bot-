@@ -26,6 +26,21 @@
    moment is a concern raised by voice note, with a reference number. On the
    organisations page, the same conversation runs through to resolution.
 4. **Product docs are left as they are** for now.
+5. **External review follow-up (1 December 2026).** The organisations page gains:
+   - **Reach:** "You see how many you'll reach before you launch".
+   - **Three entry points by role**, under the button and as the names of the three
+     parts:
+     - **Reach more of the right people:** programme directors and outreach teams
+     - **Deliver the programme:** programme managers and field teams
+     - **Show what it achieved:** M&E teams, leadership and funders
+     
+     It says "show", not "prove", because activity records don't prove impact.
+   - **Link preview:** leads with "They get a receipt. You get the report.".
+   - **Footer tagline:** "Connecting people to opportunities, and helping
+     organisations deliver them."
+   - **Report card:** keeps "One listing. Each case followed to its outcome.".
+   - **Reach wording:** "Among everyone who uses it" stays instead of "the Faida
+     network", to avoid overstating reach.
 
 ## 1. One need, four audiences
 
