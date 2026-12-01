@@ -5,14 +5,15 @@
  * role (requireOrgContext) and the service checks the organisation owns the
  * record. Expected problems (PilotError) come back as a message on the page.
  */
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireOrgContext, verifyPassword } from "@/lib/pilot/orgAuth";
-import { ORG_COOKIE, ORG_SESSION_TTL_SECONDS, createOrgSessionToken, isOrgAuthConfigured } from "@/lib/pilot/orgSession";
+import { memberForUser, requireOrgContext } from "@/lib/pilot/orgAuth";
+import { createClient } from "@supabase/supabase-js";
+import { isOrgAuthConfigured, orgSupabase, supabaseAuthEnv } from "@/lib/pilot/orgSupabase";
+import { callFunction } from "@/lib/pilot/functions";
+import { noStoreFetch } from "@/lib/supabase";
 import { getPilotStore } from "@/lib/pilot/store";
 import * as svc from "@/lib/pilot/service";
-import * as onboarding from "@/lib/pilot/onboarding";
 import type { Permission } from "@/lib/pilot/roles";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "");
@@ -33,59 +34,120 @@ async function run(permission: Permission, back: string, fn: (ctx: Awaited<Retur
   redirect(target);
 }
 
-// ── Sign in and out ──────────────────────────────────────────
+// ── Sign in and out (Supabase Auth) ──────────────────────────
+
+const PAUSED = "Your organisation's account is paused. Write to onboard@faidahelp.co.ke.";
+const MIN_PASSWORD = 10;
+
+/** True if this email belongs to someone who was invited and hasn't set a password yet. */
+async function waitingForInvite(email: string): Promise<boolean> {
+  const store = getPilotStore();
+  if (!store) return false;
+  const [member] = await store.list("org_members", { email }, { limit: 1 });
+  if (!member || !member.active || member.password_hash) return false;
+  const invites = await store.list("org_invites", { member_id: member.id });
+  return invites.some((i) => ["scheduled", "held", "sent"].includes(i.status)) && !invites.some((i) => i.status === "accepted");
+}
 
 export async function loginAction(fd: FormData) {
   const email = str(fd, "email").trim().toLowerCase();
   const password = str(fd, "password");
-  const store = getPilotStore();
-  if (!store || !isOrgAuthConfigured()) redirect(`/org/login?err=${encodeURIComponent("Sign-in isn't set up on this server yet.")}`);
   const back = (msg: string) => `/org/login?email=${encodeURIComponent(email)}&err=${encodeURIComponent(msg)}`;
-  const [member] = await store.list("org_members", { email }, { limit: 1 });
-  if (member && member.active && !member.password_hash) {
-    redirect(back("You haven't set a password yet. Open the link in the invite email we sent you."));
+  if (!getPilotStore() || !isOrgAuthConfigured()) redirect(back("Sign-in isn't set up on this server yet."));
+  const sb = orgSupabase();
+  let { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error && /banned/i.test(error.message)) redirect(back(PAUSED));
+  if (error) {
+    // An account made before Supabase Auth moves over the first time it signs in
+    const r = await callFunction<{ migrated: boolean }>("org-workspace", { action: "legacy_sign_in", email, password }).catch(() => ({ migrated: false }));
+    if (r.migrated) ({ data, error } = await sb.auth.signInWithPassword({ email, password }));
   }
-  if (!member || !member.active || !verifyPassword(password, member.password_hash)) {
+  if (error || !data.session || !data.user) {
+    if (await waitingForInvite(email)) redirect(back("You haven't set a password yet. Open the link in the invite email we sent you."));
     redirect(back("That email and password don't match an active account."));
   }
-  const org = await store.get("organisations", member.org_id);
-  if (!org || org.status === "suspended") {
-    redirect(back("Your organisation's account is paused. Write to onboard@faidahelp.co.ke."));
+  const found = await memberForUser(data.user.id);
+  if ("problem" in found) {
+    await sb.auth.signOut();
+    redirect(back(found.problem === "suspended" ? PAUSED : "That email and password don't match an active account."));
   }
-  await store.update("org_members", member.id, { last_login_at: new Date().toISOString() });
-  cookies().set(ORG_COOKIE, await createOrgSessionToken(member.id, member.org_id, member.role), {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: ORG_SESSION_TTL_SECONDS,
-  });
+  await callFunction("org-workspace", { action: "signed_in" }, { accessToken: data.session.access_token }).catch(() => undefined);
   redirect("/org");
 }
 
-/** From the invite email: choose a password, then go straight in. */
-export async function acceptInviteAction(fd: FormData) {
-  const token = str(fd, "token");
-  let member;
+/**
+ * From an invite or password-reset email (?token_hash=…&type=invite|recovery),
+ * or for a signed-in member: sets their password. The link's token is used only
+ * here, when the form is sent, so email scanners that open links don't use it up.
+ */
+export async function setPasswordAction(fd: FormData) {
+  const type = str(fd, "type") === "recovery" ? "recovery" : "invite";
+  const tokenHash = str(fd, "token_hash");
+  const email = str(fd, "email");
+  const password = str(fd, "password");
+  const here = (extra: string) =>
+    `/org/set-password?type=${type}${tokenHash ? `&token_hash=${encodeURIComponent(tokenHash)}` : ""}&email=${encodeURIComponent(email)}&${extra}`;
+  if (password.length < MIN_PASSWORD) redirect(here(`err=${encodeURIComponent(`Choose a password of at least ${MIN_PASSWORD} characters.`)}`));
+  if (password !== str(fd, "confirm")) redirect(here(`err=${encodeURIComponent("The two passwords don't match.")}`));
+
+  const sb = orgSupabase();
+  let session: { access_token: string; refresh_token: string } | null = null;
+  if (tokenHash) {
+    const { data, error } = await sb.auth.verifyOtp({ type, token_hash: tokenHash });
+    if (error || !data.session) redirect(`/org/set-password?type=${type}&email=${encodeURIComponent(email)}&expired=1`);
+    session = data.session;
+  } else {
+    if (!(await sb.auth.getUser()).data.user) redirect("/org/login");
+    session = (await sb.auth.getSession()).data.session;
+    if (!session) redirect("/org/login");
+  }
+
+  // Change it as the user, in this session. (Changing it with the admin API would sign them out everywhere.)
+  const { url, key } = supabaseAuthEnv();
+  const asUser = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: noStoreFetch } });
+  await asUser.auth.setSession(session);
+  const { error: pwError } = await asUser.auth.updateUser({ password });
+  // The link has been used; they're signed in, so a second try needs no token
+  if (pwError) redirect(`/org/set-password?type=${type}&email=${encodeURIComponent(email)}&err=${encodeURIComponent(`That password can't be used: ${pwError.message}`)}`);
+  const accessToken = session.access_token;
+
+  let target = "/org";
   try {
-    member = await onboarding.acceptInvite(token, str(fd, "password"), str(fd, "confirm"));
+    if (type === "invite") {
+      await callFunction("org-workspace", { action: "accept_invite" }, { accessToken });
+      target = "/org/profile?welcome=1";
+    } else {
+      await callFunction("org-workspace", { action: "signed_in" }, { accessToken });
+      target = `/org?msg=${encodeURIComponent("Your new password is set.")}`;
+    }
   } catch (e) {
     if (!(e instanceof svc.PilotError)) throw e;
-    redirect(`/org/invite/${encodeURIComponent(token)}?err=${encodeURIComponent(e.message)}`);
+    await sb.auth.signOut();
+    redirect(`/org/login?err=${encodeURIComponent(e.message)}`);
   }
-  cookies().set(ORG_COOKIE, await createOrgSessionToken(member.id, member.org_id, member.role), {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: ORG_SESSION_TTL_SECONDS,
-  });
-  redirect("/org/profile?welcome=1");
+  redirect(target);
+}
+
+/** Emails a password-reset link (Supabase Auth). Says the same whether or not the email has an account. */
+export async function forgotPasswordAction(fd: FormData) {
+  const email = str(fd, "email").trim().toLowerCase();
+  if (isOrgAuthConfigured() && /^\S+@\S+\.\S+$/.test(email)) {
+    await orgSupabase().auth.resetPasswordForEmail(email);
+  }
+  redirect(`/org/forgot?sent=1&email=${encodeURIComponent(email)}`);
 }
 
 export async function updateProfileAction(fd: FormData) {
   await run("profile", "/org/profile", async (ctx) => {
-    const input: Record<string, string> = {};
+    const input: Record<string, string> = { action: "save_profile" };
     for (const k of ["name", "kind", "about", "website", "contact_name", "contact_role", "contact_email", "contact_phone", "area", "wards"]) input[k] = str(fd, k);
-    await onboarding.updateProfile(ctx.org.id, input);
+    await callFunction("org-workspace", input, { accessToken: ctx.accessToken });
     return "Profile saved.";
   });
 }
 
 export async function logoutAction() {
-  cookies().delete(ORG_COOKIE);
+  if (isOrgAuthConfigured()) await orgSupabase().auth.signOut();
   redirect("/org/login");
 }
 
@@ -228,18 +290,27 @@ export async function caseUpdateAction(fd: FormData) {
 
 // ── Members ──────────────────────────────────────────────────
 
-export type MemberFormState = { error?: string; email?: string; tempPassword?: string };
+export type MemberFormState = { error?: string; email?: string };
 
 export async function addMemberAction(_prev: MemberFormState, fd: FormData): Promise<MemberFormState> {
   const ctx = await requireOrgContext("members");
   try {
-    const r = await svc.addMember(ctx, { name: str(fd, "name"), email: str(fd, "email"), role: str(fd, "role"), safeguarding: fd.get("safeguarding") === "on" });
+    const r = await callFunction<{ email: string }>("org-workspace", {
+      action: "invite_member", name: str(fd, "name"), email: str(fd, "email"), role: str(fd, "role"), safeguarding: fd.get("safeguarding") === "on",
+    }, { accessToken: ctx.accessToken });
     revalidatePath("/org/members");
-    return r;
+    return { email: r.email };
   } catch (e) {
     if (e instanceof svc.PilotError) return { error: e.message };
     throw e;
   }
+}
+
+export async function resendMemberInviteAction(fd: FormData) {
+  await run("members", "/org/members", async (ctx) => {
+    const r = await callFunction<{ email: string }>("org-workspace", { action: "resend_member_invite", member_id: str(fd, "memberId") }, { accessToken: ctx.accessToken });
+    return `A new invite is on its way to ${r.email}.`;
+  });
 }
 
 export async function updateMemberAction(fd: FormData) {

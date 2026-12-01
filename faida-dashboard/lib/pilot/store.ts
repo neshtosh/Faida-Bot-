@@ -30,7 +30,7 @@ export const TABLES = [
   "organisations", "org_members", "programmes", "people", "participations",
   "consents", "programme_applications", "decisions", "programme_sessions",
   "attendance", "cases", "participation_events", "outbox", "programme_enquiries",
-  "email_outbox", "org_invites",
+  "org_invites",
 ];
 
 function defaultsFor(table: string, now: string): Record<string, unknown> {
@@ -39,7 +39,7 @@ function defaultsFor(table: string, now: string): Record<string, unknown> {
       kind: "ngo", verified_at: null, verified_by: null, status: "active", profile: {}, suspended_at: null,
       created_at: now, updated_at: now,
     };
-    case "org_members": return { safeguarding: false, active: true, last_login_at: null, created_at: now };
+    case "org_members": return { password_hash: null, auth_user_id: null, safeguarding: false, active: true, last_login_at: null, created_at: now };
     case "programmes": return {
       description: "", description_sw: "", eligibility: {}, questions: [], places: null,
       opens_at: null, closes_at: null, status: "draft", source: "partner_listing",
@@ -65,26 +65,24 @@ function defaultsFor(table: string, now: string): Record<string, unknown> {
       status: "new", organisation_kind: "other", contact_role: "", contact_phone: "", details: {}, notes: "",
       org_id: null, programme_id: null, created_at: now, updated_at: now,
     };
-    case "email_outbox": return {
-      org_id: null, status: "queued", send_after: now, attempts: 0, error: null, provider_id: null,
-      created_at: now, updated_at: now, sent_at: null,
+    case "org_invites": return {
+      kind: "org_invite", status: "scheduled", send_after: now, meta: {}, attempts: 0, error: null,
+      sent_at: null, accepted_at: null, created_at: now, updated_at: now,
     };
-    case "org_invites": return { email_id: null, accepted_at: null, created_at: now };
     default: return {};
   }
 }
 
 const UNIQUE: Record<string, string[][]> = {
-  org_members: [["email"]],
+  org_members: [["email"], ["auth_user_id"]],
   people: [["org_id", "user_id_hash"]],
   participations: [["programme_id", "person_id"], ["reference_code"]],
   programme_applications: [["participation_id"]],
   attendance: [["session_id", "participation_id"]],
   cases: [["reference"]],
-  org_invites: [["token_hash"]],
 };
 
-const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries", "organisations", "email_outbox"]);
+const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries", "organisations", "org_invites"]);
 
 /**
  * What the database does when a row is deleted, for the file store:
@@ -94,7 +92,6 @@ const CASCADE: Record<string, { column: string; setNull?: string[] }> = {
   organisations: { column: "org_id", setNull: ["programme_enquiries"] },
   programmes: { column: "programme_id", setNull: ["programme_enquiries"] },
   org_members: { column: "member_id" },
-  email_outbox: { column: "email_id", setNull: ["org_invites"] },
 };
 
 function cascadeDelete(data: Record<string, Row[]>, table: string, id: string) {

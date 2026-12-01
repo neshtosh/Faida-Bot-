@@ -1,49 +1,36 @@
 /**
- * Organisation staff accounts: password hashing and the signed-in member.
- * Server only (Node crypto). Passwords are hashed with scrypt.
+ * The signed-in organisation staff member (Supabase Auth) and their organisation.
+ * Server only.
  */
-import crypto from "crypto";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPilotStore, type Row } from "./store";
-import { ORG_COOKIE, verifyOrgSessionToken } from "./orgSession";
+import { isOrgAuthConfigured, orgSupabase } from "./orgSupabase";
 import { can, type Permission } from "./roles";
 
-const N = 16384;
+export type OrgContext = { member: Row; org: Row; accessToken?: string };
 
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 32, { N });
-  return `scrypt$${N}$${salt.toString("base64")}$${hash.toString("base64")}`;
+/** Looks up the staff member linked to a Supabase user. Null if inactive or the organisation is suspended. */
+export async function memberForUser(userId: string): Promise<{ member: Row; org: Row } | { problem: "none" | "suspended" }> {
+  const store = getPilotStore();
+  if (!store) return { problem: "none" };
+  const [member] = await store.list("org_members", { auth_user_id: userId }, { limit: 1 });
+  if (!member || !member.active) return { problem: "none" };
+  const org = await store.get("organisations", member.org_id);
+  if (!org) return { problem: "none" };
+  if (org.status === "suspended") return { problem: "suspended" };
+  return { member, org };
 }
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const [scheme, n, saltB64, hashB64] = String(stored || "").split("$");
-  if (scheme !== "scrypt" || !saltB64 || !hashB64) return false;
-  const expected = Buffer.from(hashB64, "base64");
-  const actual = crypto.scryptSync(password, Buffer.from(saltB64, "base64"), expected.length, { N: Number(n) });
-  return crypto.timingSafeEqual(actual, expected);
-}
-
-/** A temporary password for a new account, shown once to whoever creates it. */
-export function generateTempPassword(): string {
-  const words = ["mango", "baobab", "simba", "jua", "mvua", "nyota", "maji", "pwani", "mlima", "ziwa", "kahawa", "chai"];
-  const pick = () => words[crypto.randomInt(words.length)];
-  return `${pick()}-${pick()}-${crypto.randomInt(100, 999)}-${pick()}`;
-}
-
-export type OrgContext = { member: Row; org: Row };
 
 /** The signed-in, active staff member and their organisation, or null. */
 export async function getOrgContext(): Promise<OrgContext | null> {
-  const claims = await verifyOrgSessionToken(cookies().get(ORG_COOKIE)?.value);
-  const store = getPilotStore();
-  if (!claims || !store) return null;
-  const member = await store.get("org_members", claims.m);
-  if (!member || !member.active || member.org_id !== claims.o) return null;
-  const org = await store.get("organisations", member.org_id);
-  if (!org || org.status === "suspended") return null;
-  return { member, org };
+  if (!isOrgAuthConfigured()) return null;
+  const sb = orgSupabase();
+  const { data } = await sb.auth.getUser();
+  if (!data.user) return null;
+  const found = await memberForUser(data.user.id);
+  if ("problem" in found) return null;
+  const { data: s } = await sb.auth.getSession();
+  return { ...found, accessToken: s.session?.access_token };
 }
 
 /** For pages and actions: the signed-in member, or a redirect to the login page. */

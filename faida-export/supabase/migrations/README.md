@@ -33,7 +33,8 @@ success, move on. If it errors, STOP — do not proceed to the next file.
 | 9    | [08_reminder_contact.sql](./08_reminder_contact.sql) | Encrypted contact column for deadline reminders  |
 | 10   | [09_pilot.sql](./09_pilot.sql)                     | Partner pilot: organisations, staff, programmes, people, applications, sessions, cases, timeline, outbox (see `docs/PILOT.md`) |
 | 11   | [10_programme_enquiries.sql](./10_programme_enquiries.sql) | Enquiries from the “Tell us about your programme” form on the site |
-| 12   | [11_org_onboarding.sql](./11_org_onboarding.sql) | Organisations sign themselves up: status and profile, invite links, and the email queue the bot sends through Resend |
+| 12   | [11_org_onboarding.sql](./11_org_onboarding.sql) | Organisations sign themselves up: status and profile, staff linked to Supabase Auth users, invites |
+| 13   | [12_invite_cron.sql](./12_invite_cron.sql) | pg_cron job that sends due invites every minute. Store the two Vault secrets first (see the file) |
 
 **Tip:** If SQL Editor shows "1 query run" with no errors, you're good. For
 `03_seed_benefits.sql` the output of the last block is a NOTICE with the

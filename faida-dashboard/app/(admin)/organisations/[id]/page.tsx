@@ -9,10 +9,6 @@ import { manageOrganisationAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-const EMAIL_STATUS: Record<string, string> = {
-  queued: "Scheduled", held: "Held", sent: "Sent", failed: "Failed", cancelled: "Cancelled",
-};
-
 function Op({ id, op, label, tone = "secondary" }: { id: string; op: string; label: string; tone?: "secondary" | "primary" | "danger" }) {
   const cls = tone === "primary" ? "btn-primary" : tone === "danger" ? "btn-secondary text-red-700 border-red-200" : "btn-secondary";
   return (
@@ -27,22 +23,24 @@ function Op({ id, op, label, tone = "secondary" }: { id: string; op: string; lab
 export default async function OrganisationPage({ params, searchParams }: { params: { id: string }; searchParams: { msg?: string; err?: string } }) {
   const o = getPilotStore() ? await getOrganisationOverview(params.id) : null;
   if (!o) notFound();
-  const { org, members, programmes, invite, inviteEmail, enquiry } = o;
+  const { org, members, programmes, invite, enquiry } = o;
   const p = (org.profile || {}) as Record<string, any>;
   const status = ORG_STATUS[org.status] || ORG_STATUS.active;
+  const admins = members.filter((m) => m.role === "org_admin");
+  const invitee = invite ? members.find((m) => m.id === invite.member_id) : null;
+  const to = invitee ? ` to ${invitee.email}` : "";
   const inviteState = !invite
-    ? "No invite: this organisation was added with a temporary password."
-    : invite.accepted_at
+    ? "No invite yet."
+    : invite.status === "accepted"
       ? `Accepted ${fmtDateTime(invite.accepted_at)}. Their admin has set a password.`
-      : inviteEmail?.status === "queued"
-        ? `Scheduled for ${fmtDateTime(inviteEmail.send_after)} to ${inviteEmail.to_email}.`
-        : inviteEmail?.status === "held"
-          ? `Held. It won't go out until you release it.`
-          : inviteEmail?.status === "sent"
-            ? `Sent ${fmtDateTime(inviteEmail.sent_at)} to ${inviteEmail.to_email}. The link works until ${fmtDateTime(invite.expires_at)}.`
-            : inviteEmail?.status === "failed"
-              ? `Couldn't be sent: ${inviteEmail.error || "unknown error"}. Send a new one.`
-              : `${EMAIL_STATUS[inviteEmail?.status || ""] || "Unknown"}.`;
+      : invite.status === "scheduled"
+        ? `Scheduled for ${fmtDateTime(invite.send_after)}${to}.${org.status === "suspended" ? " Waiting while the organisation is suspended." : ""}`
+        : invite.status === "held"
+          ? "Held. It won't go out until you release it."
+          : invite.status === "sent"
+            ? `Sent ${fmtDateTime(invite.sent_at)}${to}. The link works for 24 hours.`
+            : `Couldn't be sent: ${invite.error || "unknown error"}. Send a new one.`;
+  const waitingAdmin = admins.some((m) => !m.last_login_at) && invite?.status !== "accepted";
   const profileRows: [string, string][] = [
     ["Contact", [p.contact_name, p.contact_role].filter(Boolean).join(", ") || "—"],
     ["Email", p.contact_email || "—"],
@@ -79,7 +77,7 @@ export default async function OrganisationPage({ params, searchParams }: { param
               {members.map((m) => (
                 <li key={m.id} className="py-2 flex flex-wrap justify-between gap-2">
                   <span><span className="font-medium">{m.name}</span> · {m.email}</span>
-                  <span className="text-slate-500">{ROLE_LABELS[m.role as OrgRole]}{!m.password_hash ? " · no password yet" : m.last_login_at ? ` · last in ${fmtDateTime(m.last_login_at)}` : ""}{!m.active ? " · deactivated" : ""}</span>
+                  <span className="text-slate-500">{ROLE_LABELS[m.role as OrgRole]}{m.last_login_at ? ` · last in ${fmtDateTime(m.last_login_at)}` : " · hasn't signed in yet"}{!m.active ? " · deactivated" : ""}</span>
                 </li>
               ))}
             </ul>
@@ -99,10 +97,10 @@ export default async function OrganisationPage({ params, searchParams }: { param
             <h2 className="font-semibold">Invite email</h2>
             <p className="text-sm text-slate-700">{inviteState}</p>
             <div className="flex flex-wrap gap-2">
-              {inviteEmail && ["queued", "held"].includes(inviteEmail.status) && !invite?.accepted_at ? <Op id={org.id} op="send_now" label="Send now" tone="primary" /> : null}
-              {inviteEmail?.status === "queued" && !invite?.accepted_at ? <Op id={org.id} op="hold" label="Hold" /> : null}
-              {inviteEmail?.status === "held" ? <Op id={org.id} op="release" label="Release" /> : null}
-              {members.some((m) => m.role === "org_admin" && !m.password_hash) ? <Op id={org.id} op="resend" label="Send a new invite" /> : null}
+              {invite && ["scheduled", "held"].includes(invite.status) ? <Op id={org.id} op="send_now" label="Send now" tone="primary" /> : null}
+              {invite?.status === "scheduled" ? <Op id={org.id} op="hold" label="Hold" /> : null}
+              {invite?.status === "held" ? <Op id={org.id} op="release" label="Release" /> : null}
+              {waitingAdmin && invite && !["scheduled", "held"].includes(invite.status) ? <Op id={org.id} op="resend" label="Send a new invite" /> : null}
             </div>
           </section>
 
@@ -110,12 +108,12 @@ export default async function OrganisationPage({ params, searchParams }: { param
             <h2 className="font-semibold">Account</h2>
             {org.status === "suspended" ? (
               <>
-                <p className="text-sm text-slate-700">Suspended {fmtDateTime(org.suspended_at)}. Their staff can&apos;t sign in, and their emails and WhatsApp messages are waiting.</p>
+                <p className="text-sm text-slate-700">Suspended {fmtDateTime(org.suspended_at)}. Their staff can&apos;t sign in, and their invites and WhatsApp messages are waiting.</p>
                 <Op id={org.id} op="reactivate" label="Reactivate" tone="primary" />
               </>
             ) : (
               <>
-                <p className="text-sm text-slate-700">Suspending stops their staff signing in and holds their emails and WhatsApp messages. You can reactivate them at any time.</p>
+                <p className="text-sm text-slate-700">Suspending stops their staff signing in and holds their invites and WhatsApp messages. You can reactivate them at any time.</p>
                 <Op id={org.id} op="suspend" label="Suspend" />
               </>
             )}

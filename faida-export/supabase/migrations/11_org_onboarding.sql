@@ -2,19 +2,22 @@
 -- Faida Supabase Migration — 11_org_onboarding.sql
 -- Run order: 12 (after 10_programme_enquiries.sql)
 --
--- Organisations sign themselves up through the "Tell us about your
--- programme" form (/tell-us):
---   1. The form creates the organisation (status 'pending'), an admin account
---      with no password yet, and a draft programme.
---   2. An invite email is queued in email_outbox to go out 5–10 minutes later.
---      The bot sends it through Resend (faida-export/src/lib/email-outbox.js).
---   3. The link in it (org_invites) lets the admin set a password; the
---      organisation becomes 'active'.
--- Faida staff can send an invite now, hold it, resend it, and suspend,
--- reactivate or delete an organisation from the admin dashboard.
+-- Organisations sign themselves up, and their staff sign in with Supabase
+-- Auth (docs/PILOT.md §14.1):
+--   1. "Tell us about your programme" (/tell-us) calls the Edge Function
+--      submit-enquiry. It creates the organisation (status 'pending'), its
+--      admin (org_members, not yet linked to a Supabase user), a draft
+--      programme, and an invite in org_invites due 5–10 minutes later.
+--   2. pg_cron (migration 12) calls the Edge Function send-due-invites every
+--      minute. It sends each due invite with Supabase Auth's invite email
+--      (auth.admin.inviteUserByEmail, through the project's SMTP) and links
+--      the new Supabase user to the staff member.
+--   3. The link lets them choose a password; the organisation becomes 'active'.
+-- Faida staff can send an invite now, hold it, send a new one, and suspend,
+-- reactivate or delete an organisation (Edge Function faida-admin).
 --
 -- The form's answers become the organisation's profile (organisations.profile).
--- Access: service role only, like every other table.
+-- Access: service role only, like every other table; Edge Functions use it.
 -- =====================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -32,47 +35,31 @@ BEGIN
   END IF;
 END $$;
 
--- An invited admin has no password until they open the invite link
+-- ── Staff: Supabase Auth users ───────────────────────────────
+-- password_hash is only kept for accounts made before Supabase Auth; they move
+-- over the first time they sign in (Edge Function org-workspace, legacy_sign_in).
 ALTER TABLE org_members ALTER COLUMN password_hash DROP NOT NULL;
+ALTER TABLE org_members ADD COLUMN IF NOT EXISTS auth_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS org_members_auth_user_idx ON org_members (auth_user_id) WHERE auth_user_id IS NOT NULL;
 
--- ── Emails waiting to be sent ────────────────────────────────
-CREATE TABLE IF NOT EXISTS email_outbox (
-  id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  org_id       UUID REFERENCES organisations(id) ON DELETE CASCADE,
-  kind         TEXT NOT NULL,                     -- e.g. org_invite
-  to_email     TEXT NOT NULL,
-  subject      TEXT NOT NULL,
-  body_enc     TEXT NOT NULL,                     -- AES-256-GCM JSON {html, text}: it holds a sign-in link
-  status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'held', 'sent', 'failed', 'cancelled')),
-  send_after   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  attempts     INTEGER NOT NULL DEFAULT 0,
-  error        TEXT,
-  provider_id  TEXT,                              -- Resend's email id
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  sent_at      TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS email_outbox_due_idx ON email_outbox (status, send_after);
-CREATE INDEX IF NOT EXISTS email_outbox_org_idx ON email_outbox (org_id);
-
--- ── Invite links ─────────────────────────────────────────────
+-- ── Invites ──────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS org_invites (
-  id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  org_id       UUID NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
-  member_id    UUID NOT NULL REFERENCES org_members(id) ON DELETE CASCADE,
-  token_hash   TEXT NOT NULL UNIQUE,              -- sha256 of the link's token; the token itself is only in the email
-  email_id     UUID REFERENCES email_outbox(id) ON DELETE SET NULL,
-  expires_at   TIMESTAMPTZ NOT NULL,
-  accepted_at  TIMESTAMPTZ,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  org_id           UUID NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
+  member_id        UUID NOT NULL REFERENCES org_members(id) ON DELETE CASCADE,
+  kind             TEXT NOT NULL DEFAULT 'org_invite' CHECK (kind IN ('org_invite', 'team_invite')),
+  status           TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'held', 'sent', 'accepted', 'failed', 'cancelled')),
+  send_after       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  meta             JSONB NOT NULL DEFAULT '{}'::jsonb,   -- extra words for the email, e.g. who added a team member
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  error            TEXT,
+  sent_at          TIMESTAMPTZ,
+  accepted_at      TIMESTAMPTZ,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS org_invites_due_idx ON org_invites (status, send_after);
 CREATE INDEX IF NOT EXISTS org_invites_org_idx ON org_invites (org_id);
-
--- ── Row-level security: service role only ────────────────────
-ALTER TABLE email_outbox ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS email_outbox_service_all ON email_outbox;
-CREATE POLICY email_outbox_service_all ON email_outbox FOR ALL
-  USING (auth.role() = 'service_role') WITH CHECK (auth.role() = 'service_role');
 
 ALTER TABLE org_invites ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS org_invites_service_all ON org_invites;

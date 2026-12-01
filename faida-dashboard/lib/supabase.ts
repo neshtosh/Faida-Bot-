@@ -2,6 +2,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 let client: SupabaseClient | null = null;
 
+/** fetch without Next.js's data cache, so every read sees the latest rows. */
+export const noStoreFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
+
 export function getSupabaseAdmin(): SupabaseClient | null {
   if (client) return client;
 
@@ -11,6 +14,8 @@ export function getSupabaseAdmin(): SupabaseClient | null {
 
   client = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    // Next.js caches fetch() on the server by default; data here must always be current
+    global: { fetch: noStoreFetch },
   });
   return client;
 }

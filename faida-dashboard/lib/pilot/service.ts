@@ -7,10 +7,10 @@
  * (faida-export/src/lib/pilot.js) and handles the replies.
  */
 import crypto from "crypto";
-import { requirePilotStore, DuplicateError, type Row } from "./store";
+import { requirePilotStore, type Row } from "./store";
 import { decryptJson, decryptString, encryptJson, encryptString, hashUserId, isEncryptionConfigured, userIdForPhone } from "./crypto";
 import { normaliseKenyanPhone } from "./phone";
-import { generateTempPassword, hashPassword, type OrgContext } from "./orgAuth";
+import type { OrgContext } from "./orgAuth";
 import { isRole } from "./roles";
 
 export class PilotError extends Error {}
@@ -39,42 +39,7 @@ async function queue(p: Row, template: string, params: Record<string, unknown>) 
   await store().insert("outbox", { org_id: p.org_id, person_id: p.person_id, participation_id: p.id, template, params });
 }
 
-// ── Organisations and members (Faida admin creates the first account) ─────
-
-export async function createOrganisation(input: { name: string; kind: string; adminName: string; adminEmail: string }) {
-  const name = input.name.trim();
-  const email = input.adminEmail.trim().toLowerCase();
-  if (!name || !input.adminName.trim() || !/^\S+@\S+\.\S+$/.test(email)) throw new PilotError("Organisation name, admin name and a valid email are required.");
-  const org = await store().insert("organisations", {
-    name, kind: input.kind || "ngo", verified_at: new Date().toISOString(), verified_by: "faida_admin",
-  });
-  const tempPassword = generateTempPassword();
-  try {
-    await store().insert("org_members", {
-      org_id: org.id, name: input.adminName.trim(), email, password_hash: hashPassword(tempPassword), role: "org_admin",
-    });
-  } catch (e) {
-    if (e instanceof DuplicateError) throw new PilotError("That email already has an account.");
-    throw e;
-  }
-  return { org, email, tempPassword };
-}
-
-export async function addMember(ctx: OrgContext, input: { name: string; email: string; role: string; safeguarding: boolean }) {
-  const email = input.email.trim().toLowerCase();
-  if (!input.name.trim() || !/^\S+@\S+\.\S+$/.test(email) || !isRole(input.role)) throw new PilotError("Name, a valid email and a role are required.");
-  const tempPassword = generateTempPassword();
-  try {
-    await store().insert("org_members", {
-      org_id: ctx.org.id, name: input.name.trim(), email, password_hash: hashPassword(tempPassword),
-      role: input.role, safeguarding: !!input.safeguarding,
-    });
-  } catch (e) {
-    if (e instanceof DuplicateError) throw new PilotError("That email already has an account.");
-    throw e;
-  }
-  return { email, tempPassword };
-}
+// ── Members (accounts and invites are made by the Edge Functions faida-admin and org-workspace) ──
 
 export async function updateMember(ctx: OrgContext, memberId: string, patch: { active?: boolean; safeguarding?: boolean; role?: string }) {
   const m = own(ctx, await store().get("org_members", memberId), "Member");

@@ -2,6 +2,9 @@ import Link from "next/link";
 import { readBenefits, usesSupabaseBenefits } from "@/lib/benefitsIo";
 import { CATEGORIES, CATEGORY_LABELS } from "@/types/benefit";
 
+// Always read the current catalogue (not a copy from build time)
+export const dynamic = "force-dynamic";
+
 interface SearchParams {
   category?: string;
   q?: string;

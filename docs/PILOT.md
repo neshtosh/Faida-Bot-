@@ -401,7 +401,11 @@ once each.
 ### 14.1 How a partner gets started (updated 1 December 2026)
 
 Organisations sign themselves up. Nobody at Faida has to act, but Faida
-staff can step in at any point.
+staff can step in at any point. This all runs on Supabase:
+- **Auth** for staff accounts and their emails
+- **Edge Functions** in `faida-export/supabase/functions`
+- **pg_cron** for the timed invite
+- **the database**
 
 1. **They fill in the form.** "Tell us about your programme" on the
    organisations page opens a form at `/tell-us`. It asks for:
@@ -412,52 +416,105 @@ staff can step in at any point.
    - **how people take part today:** how they apply now, whether the partner
      already has a list of people, and whether there are sessions
    - **what they want Faida to do**
-2. **Their workspace is created at once** (migrations `10_programme_enquiries.sql`
-   and `11_org_onboarding.sql`):
-   - the enquiry, in `programme_enquiries`, marked set up
+2. **The Edge Function `submit-enquiry` creates the workspace at once:**
+   - the enquiry, marked set up
    - the organisation, with status **pending**. Its **profile** holds the
      form's answers: contact, area, wards, and what they told us.
-   - an admin account for the person who wrote in, with no password yet
+   - an admin account (`org_members`), not yet linked to a Supabase user
    - a draft programme with places, dates, ages, gender, wards and documents
      filled in. Each document becomes a photo question in the bot.
+   - an invite in `org_invites`, due **5–10 minutes later** (random)
 3. **They land on the sign-in page** with their email filled in, and a note
    that an invite will arrive within about 10 minutes.
-4. **The invite goes out 5–10 minutes later.** The delay is random for each
-   enquiry. The dashboard queues the email in `email_outbox`, and the bot on
-   Railway sends it through Resend from `onboard@faidahelp.co.ke`.
-   - The email says the workspace is ready. It doesn't say anyone checked it.
-   - The body is encrypted while it waits, because it holds the sign-in link.
-5. **They open the link** (`/org/invite/<token>`):
-   - The link works once and expires 7 days after it's sent. Only a hash of
-     the token is stored.
-   - They choose a password of at least 10 characters and are signed in,
-     landing on their **Profile** page.
-   - The organisation becomes **active**.
+4. **pg_cron sends the invite** (migration `12_invite_cron.sql`):
+   - Every minute, if an invite is due, it calls the Edge Function
+     `send-due-invites`.
+   - That function sends a **Supabase Auth invite email**
+     (`auth.admin.inviteUserByEmail`) through the project's SMTP, using the
+     **Invite user** template (`faida-export/supabase/templates/invite.html`).
+   - The subject is "Your Faida workspace for {organisation} is ready". The
+     email says the workspace is ready; it doesn't say anyone checked it.
+5. **They open the link** (`/org/set-password?type=invite&token_hash=…`):
+   - The token is only used when they send the form, so email scanners that
+     open links don't use it up.
+   - The link works once, for 24 hours.
+   - They choose a password of at least 10 characters and land on their
+     **Profile** page. The organisation becomes **active**.
 6. **They check the profile and the draft programme**, open the programme
    and start signing people up.
 
 If the email already has a Faida account, no second workspace is made. They
 are told to sign in, and the enquiry waits for Faida staff.
 
+**Other emails, also from Supabase Auth:**
+- **Team members.** An organisation admin adds a member under **Team**, and
+  Supabase emails them an invite: "You've been added to {organisation} on
+  Faida".
+- **Password reset.** **Forgot your password?** on the sign-in page sends the
+  **Reset password** template (`templates/recovery.html`). That link works for
+  1 hour.
+
+**Older accounts** (made with a temporary password before Supabase Auth) move
+over by themselves. The first time someone signs in with their old password,
+their Supabase user is created with it.
+
 **What Faida staff can do** (admin dashboard, **Partner organisations**, open
-an organisation):
+an organisation; Edge Function `faida-admin`):
 
 | Action | What it does |
 |---|---|
-| Send now | The waiting invite goes out within a minute. |
+| Send now | The waiting invite goes out at once. |
 | Hold / Release | Stops the invite going out until released. |
 | Send a new invite | A fresh link goes out at once. Earlier links stop working. |
-| Suspend | Staff are signed out and can't sign in. Their emails and WhatsApp messages wait. |
-| Reactivate | Undoes a suspension. Waiting messages go out. |
-| Delete | Removes the organisation and everything in it. Staff must type its name to confirm. The enquiry is kept, marked declined. |
+| Suspend | Their staff's Supabase users are banned, so they're signed out and can't sign in. Their invites and WhatsApp messages wait. |
+| Reactivate | Lifts the ban. Waiting messages go out. |
+| Delete | Removes the organisation, everything in it and its staff's Supabase users. Staff must type its name to confirm. The enquiry is kept, marked declined. |
 
-**Settings:**
-- **Bot (Railway):** `RESEND_API_KEY`. Optional: `EMAIL_FROM` (default
-  `Faida <onboard@faidahelp.co.ke>`) and `EMAIL_REPLY_TO`.
-- **Dashboard (Vercel):** optional `PUBLIC_SITE_URL` for the links in emails,
-  and `ORG_INVITE_DELAY_SECONDS` (default `300-600`).
-- **Resend:** add and verify the domain `faidahelp.co.ke`, using the DNS
-  records Resend gives you.
+### 14.2 Setting up Supabase for this (once)
 
-**Not built yet:** password reset for staff who forget their password, and
-emails for other moments (new team members, decisions).
+Run these from `faida-export/`, with the Supabase CLI (`npx supabase`) logged
+in (`npx supabase login`) and linked to the project
+(`npx supabase link --project-ref <ref>`).
+
+1. **Migrations 11 and 12.** In the SQL editor, run `11_org_onboarding.sql`.
+   Then store the two Vault secrets, replacing the placeholders, and run
+   `12_invite_cron.sql`:
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1', 'faida_functions_url');
+   select vault.create_secret('<a long random string>', 'faida_functions_secret');
+   ```
+2. **The Edge Functions and their secrets:**
+   ```bash
+   npx supabase secrets set FAIDA_FUNCTIONS_SECRET='<the same long random string>'
+   npx supabase functions deploy submit-enquiry send-due-invites faida-admin org-workspace --no-verify-jwt
+   ```
+   The functions check their callers themselves: the secret, or the staff
+   member's session. `FAIDA_INVITE_DELAY_SECONDS` can change the delay
+   (default `300-600`).
+3. **Auth settings** (Dashboard, Authentication):
+   - **URL Configuration, Site URL:** the dashboard's address, for example
+     `https://faida.example.com`. Invite and reset links go to
+     `<Site URL>/org/set-password`.
+   - **Sign In / Providers:** keep **Email** on. Turn **Allow new users to
+     sign up** off, so accounts only come from invites.
+   - **Emails, SMTP Settings:** sender `onboard@faidahelp.co.ke`, name
+     `Faida`, and your SMTP provider's details.
+   - **Emails, Templates:**
+     - **Invite user:** paste `supabase/templates/invite.html` as the body,
+       and use this subject:
+       `{{ if eq .Data.kind "team_invite" }}You've been added to {{ .Data.org_name }} on Faida{{ else }}Your Faida workspace for {{ .Data.org_name }} is ready{{ end }}`
+     - **Reset password:** paste `templates/recovery.html`, with the subject
+       `Reset your Faida password`.
+   - **Sign In / Providers, Email, Email OTP Expiration:** 86400 seconds (24
+     hours), so invite links last a day.
+   - **Rate limits:** raise the emails-per-hour limit to what you expect.
+4. **Dashboard (Vercel) environment:**
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (already set)
+   - `SUPABASE_ANON_KEY`
+   - `FAIDA_FUNCTIONS_SECRET`, the same long random string
+
+The WhatsApp bot stays on Railway and needs no changes for this.
+
+**Not built yet:** moving the rest of the organisation workspace
+(programmes, sign-ups, applications, sessions, cases and reports) to Edge
+Functions. That's Phase 2.

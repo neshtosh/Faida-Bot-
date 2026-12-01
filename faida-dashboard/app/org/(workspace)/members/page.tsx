@@ -2,7 +2,7 @@ import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { listMembers } from "@/lib/pilot/service";
 import { ROLE_LABELS, type OrgRole } from "@/lib/pilot/roles";
 import { fmtDateTime } from "@/lib/pilot/format";
-import { updateMemberAction } from "../../actions";
+import { resendMemberInviteAction, updateMemberAction } from "../../actions";
 import { AddMemberForm } from "@/components/org/AddMemberForm";
 import { Badge, Flash, Section } from "@/components/org/ui";
 
@@ -41,7 +41,17 @@ export default async function MembersPage({ searchParams }: { searchParams: { ms
                   <td className="py-2 pr-3"><div className="font-medium">{m.name}</div><div className="text-xs text-slate-500">{m.email}</div></td>
                   <td className="py-2 pr-3">{ROLE_LABELS[m.role as OrgRole]}</td>
                   <td className="py-2 pr-3">{m.safeguarding ? <Badge tone="green">Allowed</Badge> : <span className="text-slate-400">No</span>} {toggle(m.id, "safeguarding", !m.safeguarding, m.safeguarding ? "Remove" : "Allow")}</td>
-                  <td className="py-2 pr-3 text-slate-500">{fmtDateTime(m.last_login_at)}</td>
+                  <td className="py-2 pr-3 text-slate-500">
+                    {m.last_login_at ? fmtDateTime(m.last_login_at) : (
+                      <span className="space-y-1 block">
+                        <Badge tone="amber">Invite sent</Badge>
+                        <form action={resendMemberInviteAction}>
+                          <input type="hidden" name="memberId" value={m.id} />
+                          <button className="block text-xs text-brand-700 hover:underline" type="submit">Send a new invite</button>
+                        </form>
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2">{m.active ? <Badge tone="green">Active</Badge> : <Badge tone="red">Deactivated</Badge>} {m.id !== ctx.member.id ? toggle(m.id, "active", !m.active, m.active ? "Deactivate" : "Reactivate") : null}</td>
                 </tr>
               ))}

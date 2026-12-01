@@ -1616,71 +1616,20 @@ async function runPilotTests() {
     expect(cloud.verifySignature(body, "sha256=00", "secret")).toBe(false);
   });
 
-  // ── Email outbox (organisation invites) ──
-  const { processEmailOutbox } = require("../lib/email-outbox");
-  const { encryptJson } = require("../lib/privacy");
-  const mailDir = path.join(dir, "emails");
-  const prevTransport = process.env.EMAIL_TRANSPORT, prevMailDir = process.env.EMAIL_FILE_DIR;
-  process.env.EMAIL_TRANSPORT = "file";
-  process.env.EMAIL_FILE_DIR = mailDir;
+  // ── Organisation records (migration 11) ──
   const later = new Date(Date.now() + 7 * 60 * 1000).toISOString();
   const inviteOrg = await store.insert("organisations", { name: "Mwangaza Trust", status: "pending" });
-  const invite = await store.insert("email_outbox", {
-    org_id: inviteOrg.id, kind: "org_invite", to_email: "amina@mwangaza.example", subject: "Your Faida workspace is ready",
-    body_enc: encryptJson({ html: "<p>Set your password</p>", text: "Set your password: https://x/org/invite/abc" }), send_after: later,
-  });
-  const sentFiles = () => (fs.existsSync(mailDir) ? fs.readdirSync(mailDir) : []);
-
-  await test("Email outbox: an invite waits until its send time", async () => {
-    const r = await processEmailOutbox();
-    expect(r.sent).toBe(0);
-    expect(r.waiting).toBe(1);
-    expect(sentFiles().length).toBe(0);
-  });
-
-  await test("Email outbox: nothing goes to a suspended organisation", async () => {
-    await store.update("organisations", inviteOrg.id, { status: "suspended" });
-    const r = await processEmailOutbox({ now: new Date(Date.now() + 11 * 60 * 1000) });
-    expect(r.sent).toBe(0);
-    expect((await store.get("email_outbox", invite.id)).status).toBe("queued");
-    await store.update("organisations", inviteOrg.id, { status: "pending" });
-  });
-
-  await test("Email outbox: the invite goes out once its time has come, decrypted, from the onboarding address", async () => {
-    const r = await processEmailOutbox({ now: new Date(Date.now() + 11 * 60 * 1000) });
-    expect(r.sent).toBe(1);
-    const row = await store.get("email_outbox", invite.id);
-    expect(row.status).toBe("sent");
-    expect(!!row.provider_id).toBe(true);
-    const mail = JSON.parse(fs.readFileSync(path.join(mailDir, sentFiles()[0]), "utf8"));
-    expect(mail.from).toBe("Faida <onboard@faidahelp.co.ke>");
-    expect(mail.to).toBe("amina@mwangaza.example");
-    expect(mail.text).toContain("/org/invite/abc");
-    expect((await processEmailOutbox({ now: new Date(Date.now() + 20 * 60 * 1000) })).sent).toBe(0); // not sent twice
-  });
-
-  await test("Email outbox: held emails are not sent", async () => {
-    const held = await store.insert("email_outbox", {
-      org_id: inviteOrg.id, kind: "org_invite", to_email: "x@mwangaza.example", subject: "s", body_enc: encryptJson({ html: "", text: "" }), status: "held",
-    });
-    expect((await processEmailOutbox()).sent).toBe(0);
-    expect((await store.get("email_outbox", held.id)).status).toBe("held");
-  });
 
   await test("Deleting an organisation removes its records and unlinks its enquiry", async () => {
-    const member = await store.insert("org_members", { org_id: inviteOrg.id, name: "Amina", email: "amina@mwangaza.example", password_hash: null, role: "org_admin" });
-    await store.insert("org_invites", { org_id: inviteOrg.id, member_id: member.id, token_hash: "h1", email_id: invite.id, expires_at: later });
+    const member = await store.insert("org_members", { org_id: inviteOrg.id, name: "Amina", email: "amina@mwangaza.example", role: "org_admin" });
+    await store.insert("org_invites", { org_id: inviteOrg.id, member_id: member.id, send_after: later });
     const enq = await store.insert("programme_enquiries", { organisation_name: "Mwangaza Trust", contact_name: "Amina", contact_email: "amina@mwangaza.example", programme_name: "P", org_id: inviteOrg.id, status: "set_up" });
     await store.remove("organisations", inviteOrg.id);
     expect(await store.get("organisations", inviteOrg.id)).toBe(null);
     expect((await store.list("org_members", { org_id: inviteOrg.id })).length).toBe(0);
     expect((await store.list("org_invites", { org_id: inviteOrg.id })).length).toBe(0);
-    expect((await store.list("email_outbox", { org_id: inviteOrg.id })).length).toBe(0);
     expect((await store.get("programme_enquiries", enq.id)).org_id).toBe(null);
   });
-
-  if (prevTransport === undefined) delete process.env.EMAIL_TRANSPORT; else process.env.EMAIL_TRANSPORT = prevTransport;
-  if (prevMailDir === undefined) delete process.env.EMAIL_FILE_DIR; else process.env.EMAIL_FILE_DIR = prevMailDir;
 
   setPilotStore(null);
   fs.rmSync(dir, { recursive: true, force: true });

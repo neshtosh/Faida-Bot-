@@ -1,6 +1,7 @@
 import { getPilotStore } from "@/lib/pilot/store";
 import { isEncryptionConfigured } from "@/lib/pilot/crypto";
-import { isOrgAuthConfigured } from "@/lib/pilot/orgSession";
+import { isOrgAuthConfigured } from "@/lib/pilot/orgSupabase";
+import { functionsConfigured } from "@/lib/pilot/functions";
 import Link from "next/link";
 import { CreateOrgForm } from "@/components/org/CreateOrgForm";
 import { labelOf, ORG_KINDS } from "@/lib/pilot/kinds";
@@ -17,7 +18,8 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
   const warnings = [
     !store && "The pilot needs Supabase in production: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY and run migration 09_pilot.sql.",
     !isEncryptionConfigured() && "FAIDA_ENCRYPTION_KEY isn't set. Set it to the same value as the bot's, or partners can't sign people up.",
-    !isOrgAuthConfigured() && "ADMIN_SESSION_SECRET (or ORG_SESSION_SECRET) isn't set, so partner staff can't sign in.",
+    !isOrgAuthConfigured() && "SUPABASE_ANON_KEY isn't set, so partner staff can't sign in (Supabase Auth).",
+    !functionsConfigured() && "FAIDA_FUNCTIONS_SECRET isn't set, so this dashboard can't call the Edge Functions that add and manage organisations.",
   ].filter(Boolean) as string[];
 
   return (

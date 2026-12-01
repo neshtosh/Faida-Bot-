@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { loginAction } from "../../actions";
 import { getOrgContext } from "@/lib/pilot/orgAuth";
-import { isOrgAuthConfigured } from "@/lib/pilot/orgSession";
+import { isOrgAuthConfigured } from "@/lib/pilot/orgSupabase";
 import { getPilotStore } from "@/lib/pilot/store";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export default async function OrgLoginPage({ searchParams }: { searchParams: Par
         </div>
         {!ready ? (
           <p role="alert" className="rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">
-            Sign-in isn&apos;t set up on this server yet. It needs ADMIN_SESSION_SECRET (or ORG_SESSION_SECRET) and the pilot database.
+            Sign-in isn&apos;t set up on this server yet. It needs Supabase: SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.
           </p>
         ) : null}
         {searchParams.invited && email ? (
@@ -52,6 +52,7 @@ export default async function OrgLoginPage({ searchParams }: { searchParams: Par
           </label>
           <button className="btn-primary w-full" type="submit">Sign in</button>
         </form>
+        <p className="text-sm"><a className="text-brand-700 hover:underline" href={`/org/forgot${email ? `?email=${encodeURIComponent(email)}` : ""}`}>Forgot your password?</a></p>
         <p className="text-xs text-slate-500">
           New organisation? <a className="underline" href="/tell-us">Tell us about your programme</a> and we&apos;ll email you an invite.
           Staff accounts are added by your organisation&apos;s admin.
