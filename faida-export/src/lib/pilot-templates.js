@@ -14,6 +14,7 @@
 
 const T = {
   org_signup_confirm: {
+    label: "Sign-up message (asks for YES)",
     params: ["name", "partner", "programme"],
     awaiting: "confirm_signup",
     text: {
@@ -22,6 +23,7 @@ const T = {
     },
   },
   application_reminder: {
+    label: "Reminder: application closes soon",
     params: ["programme", "date"],
     awaiting: undefined,
     text: {
@@ -30,6 +32,7 @@ const T = {
     },
   },
   decision_selected: {
+    label: "Selected: asked to take their place",
     params: ["partner", "programme"],
     awaiting: "accept_place",
     text: {
@@ -38,6 +41,7 @@ const T = {
     },
   },
   decision_not_selected: {
+    label: "Not selected: told the decision",
     params: ["partner", "programme"],
     awaiting: "why",
     text: {
@@ -46,6 +50,7 @@ const T = {
     },
   },
   session_reminder: {
+    label: "Session reminder",
     params: ["programme", "when", "place", "bring"],
     awaiting: undefined,
     text: {
@@ -54,6 +59,7 @@ const T = {
     },
   },
   missed_session_checkin: {
+    label: "Missed-session check-in",
     params: ["programme"],
     awaiting: "case_reply",
     text: {
@@ -62,6 +68,7 @@ const T = {
     },
   },
   session_feedback: {
+    label: "Asked how the session went",
     params: ["programme"],
     awaiting: "feedback",
     text: {
@@ -70,6 +77,7 @@ const T = {
     },
   },
   info_request: {
+    label: "Request for more information",
     params: ["programme", "request", "reference"],
     awaiting: "case_reply",
     text: {
@@ -78,6 +86,7 @@ const T = {
     },
   },
   case_message: {
+    label: "Staff reply on a case",
     params: ["programme", "message", "reference"],
     awaiting: "case_reply",
     text: {
@@ -86,6 +95,7 @@ const T = {
     },
   },
   case_update: {
+    label: "Case resolved: asked if it is fixed",
     params: ["reference", "outcome"],
     awaiting: "case_confirm",
     text: {
@@ -94,6 +104,7 @@ const T = {
     },
   },
   programme_closing: {
+    label: "Closing message and last question",
     params: ["programme"],
     awaiting: "closing_feedback",
     text: {

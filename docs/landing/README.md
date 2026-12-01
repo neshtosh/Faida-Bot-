@@ -67,6 +67,8 @@ Routing, from `next.config.js` and `middleware.ts`:
 | `/people` | the people page (`public/site/people.html`, rewritten) | public |
 | `/site/*` | the pages' CSS, JS and fonts | public |
 | `/login` | admin sign-in | public |
+| `/org/login` | partner staff sign-in (docs/PILOT.md) | public |
+| `/org`, `/org/...`, `/api/org/...` | the partner workspace | partner staff session |
 | `/admin`, `/benefits`, `/users`, ... | the admin dashboard | admin session |
 
 The Railway bot (`faida-export`) is a separate service and is unchanged.

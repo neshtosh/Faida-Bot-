@@ -17,7 +17,7 @@ See [`docs/PRODUCT.md`](docs/PRODUCT.md) for the full product doc.
 | Folder | Description |
 |--------|-------------|
 | [`faida-export/`](faida-export/) | The agent's WhatsApp channel and backend (Node.js + Baileys) |
-| [`faida-dashboard/`](faida-dashboard/) | Next.js app: the public site (static, in `public/site/`), with the organisations page at `/` and the people page at `/people`, and the admin dashboard at `/admin` |
+| [`faida-dashboard/`](faida-dashboard/) | Next.js app: the public site (static, in `public/site/`), with the organisations page at `/` and the people page at `/people`; the admin dashboard at `/admin`; and the partner workspace at `/org` (docs/PILOT.md) |
 
 ## Docs
 

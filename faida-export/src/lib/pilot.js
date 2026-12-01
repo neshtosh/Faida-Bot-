@@ -586,7 +586,7 @@ async function processOutbox(channel, { limit = 20 } = {}) {
         if (tpl.awaiting !== undefined) {
           await setParticipation(p, { awaiting: tpl.awaiting, awaiting_meta: (msg.params && msg.params.meta) || {} });
         }
-        await logEvent(p, "message_sent", `Sent: ${msg.template.replace(/_/g, " ")}`);
+        await logEvent(p, "message_sent", `Sent: ${tpl.label || msg.template}`);
       }
       result.sent++;
     } catch (err) {

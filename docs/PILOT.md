@@ -1,6 +1,6 @@
 # Faida pilot spec: one programme, end to end
 
-> **Status:** Draft v0.1 · 1 December 2026 · for review, nothing built yet
+> **Status:** v0.2 · 1 December 2026 · built (see §14), not yet run with a partner
 > **Why this exists:** the external product review's main point is that Faida
 > now needs proof it works. That means one real programme, followed for one
 > person from first message to outcome, in both the WhatsApp experience and an
@@ -291,3 +291,109 @@ family accounts, "all 47 counties", and reach across a large Faida user base.
 6. Controller and processor roles, retention, small-count threshold and the
    safeguarding contact. `[CONFIRM legal and partner]`
 7. Who on the Faida side owns daily operations during the pilot. `[DECIDE]`
+
+---
+
+## 14. What's built (1 December 2026)
+
+Everything in §3 is built and tested end to end, except SMS, which was skipped
+for now at the product owner's request.
+
+| Part | Where | Notes |
+|---|---|---|
+| Records | `faida-export/supabase/migrations/09_pilot.sql` | The tables in §5. Checked on Postgres 16 with all migrations in order; safe to re-run |
+| Data store | `faida-export/src/lib/pilot-store.js`, `faida-dashboard/lib/pilot/store.ts` | Supabase in production. A local JSON file in development, shared by the bot and the dashboard so the whole journey runs without a database |
+| Participant side | `faida-export/src/lib/pilot.js`, `pilot-templates.js` | The steps below, with the bot waiting for one reply at a time |
+| WhatsApp channel | `faida-export/src/lib/channel.js`, `whatsapp-cloud.js` | Baileys as before, or the Cloud API when `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` are set. Webhook at `/webhook`, with a signature check |
+| Organisation workspace | `faida-dashboard/app/org/`, `lib/pilot/` | Staff sign-in, roles and every screen in §6 |
+| Faida admin | `faida-dashboard/app/(admin)/organisations` | Creates a partner and its first admin account |
+
+**Participant side (bot):** it handles each step of the journey:
+- **Sign-up:** YES or STOP to the sign-up message.
+- **Applying:** the application in the chat, covering number, choice, yes/no,
+  text and photo questions. Optional questions can be skipped, and answers can
+  be redone from scratch.
+- **Places:** taking a place.
+- **During the programme:** missed-session check-ins, session feedback that
+  can become a concern with a reference, and replies and updates on cases.
+- **Anytime:** "where is my application?" and WHY.
+- **Closing:** the final question at the end.
+
+The bot won't send programme messages to anyone who hasn't said YES, or to
+anyone who has left. Session reminders and closing-date reminders are queued
+once each.
+
+**Organisation workspace (dashboard, `/org`):**
+- **Overview:** programme setup, and an overview of what needs attention.
+- **People:** sign people up one by one or by CSV, then follow each person's
+  timeline.
+- **Applications:** automatic checks shown apart from human decisions; select,
+  don't select (with a reason) or ask for more information. The number of
+  places is enforced.
+- **Sessions:** sessions and attendance, with a phone layout for field officers.
+- **Cases:** reply, resolve, assign, reclassify, and safeguarding restricted to
+  named staff.
+- **Report:** a report with counts under 5 hidden, and a CSV export.
+- **Closing and team:** closing a programme, and the team page.
+
+**Roles:**
+- **Organisation admin:** everything.
+- **Programme manager:** everything but the team.
+- **Field officer:** sign-up, attendance and cases.
+- **M&E:** reports only.
+
+**Tested:**
+- **Bot tests:** 61 of 61 pass (`npm test` in `faida-export`), including 17 for
+  the pilot and the Cloud API.
+- **End-to-end:** a browser-driven run of the whole journey, with Faida admin,
+  partner admin, field officer and a second organisation in the browser, and
+  the participant through the bot's real message handler, all on one store. It
+  also confirms that:
+  - field officers can't reach reports
+  - another organisation can't open the programme or the ID photo
+  - the CSV has totals and no names
+- **Builds and phones:** the dashboard type-checks and builds. The workspace
+  pages have no horizontal overflow at 360 and 390 px.
+
+**Decisions taken while building:**
+1. **Staff sign-in is the dashboard's own.**
+   - Passwords are hashed with scrypt, and sessions use signed cookies, the
+     same pattern as the existing admin login.
+   - This replaces Supabase Auth, so it works the same with the local store.
+     Moving to Supabase Auth later is possible.
+2. **Organisation scoping is enforced in the dashboard's data layer**, not by
+   database row-level security.
+   - Every service call checks that the record's `org_id` matches the signed-in
+     member's.
+   - The database itself only allows the service role, like every other table
+     (02_rls.sql).
+3. **The dashboard never sends WhatsApp messages itself.** It writes to
+   `outbox`, and the bot sends from there every 15 seconds.
+4. **Voice notes:** the pilot runs on text and photos. Voice notes get the
+   existing "type your reply" answer.
+
+**Before a real pilot (not engineering):**
+- **Database:** run migration 09 on Supabase, and create the private
+  `pilot-documents` storage bucket.
+- **Settings:** set `FAIDA_ENCRYPTION_KEY` and `FAIDA_HASH_SALT` to the same
+  values in the bot and the dashboard.
+- **WhatsApp:** get a verified WhatsApp Business number, and submit the
+  templates in `pilot-templates.js` (English and Kiswahili) to Meta. Until they
+  are approved, `PILOT_TEMPLATE_MODE=text` sends them as text, which only works
+  inside the 24-hour window.
+- **Legal and data protection** (§8): the data-sharing agreement, a DPIA, ODPC
+  registration, and a retention rule. Today "delete my data" removes the bot's
+  own records, but not a partner's programme records.
+- **Real devices:** try it on real phones with partner staff. Only headless
+  browsers have been tested so far.
+
+**Run it locally:**
+1. **Dashboard:**
+   ```
+   cd faida-dashboard
+   ADMIN_PASSWORD=… FAIDA_ENCRYPTION_KEY=… FAIDA_HASH_SALT=… PILOT_STORE=file npm run dev
+   ```
+2. **Create a partner:** at `/organisations`, create a partner. Sign in as its
+   admin at `/org/login`.
+3. **Bot:** run it with the same three values. It reads and writes the same
+   file (`faida-export/data/pilot-store.json`).
