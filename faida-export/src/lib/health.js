@@ -11,6 +11,32 @@ const QRCode = require("qrcode");
 const { logger } = require("./logger");
 
 let botStatus = "starting";
+// Extra routes registered by other modules, e.g. the WhatsApp Cloud API webhook
+const extraRoutes = new Map();
+
+/**
+ * Registers a handler for METHOD + path. handler(req, res, rawBody) gets the
+ * raw request body (up to 2 MB) for POST requests.
+ */
+function registerRoute(method, path, handler) {
+  extraRoutes.set(`${method.toUpperCase()} ${path}`, handler);
+}
+
+function readBody(req, limit = 2 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error("body too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
 let currentQr = null;
 let qrGeneratedAt = null;
 
@@ -329,6 +355,21 @@ function startHealthServer(port) {
       return;
     }
 
+    const extra = extraRoutes.get(`${req.method} ${path}`);
+    if (extra) {
+      try {
+        const raw = req.method === "POST" ? await readBody(req) : Buffer.alloc(0);
+        await extra(req, res, raw);
+      } catch (err) {
+        logger.warn({ event: "route_error", path, err: err.message }, "Route handler failed");
+        if (!res.headersSent) {
+          res.writeHead(400, { "Content-Type": "text/plain" });
+          res.end("Bad request.");
+        }
+      }
+      return;
+    }
+
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ status: "not_found" }));
   });
@@ -357,6 +398,7 @@ function startHealthServer(port) {
 
 module.exports = {
   startHealthServer,
+  registerRoute,
   setBotStatus,
   setCurrentQr,
   clearCurrentQr,
