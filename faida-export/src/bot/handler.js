@@ -5,6 +5,7 @@
  * Pure logic via processMessage(); handleMessage applies session updates.
  */
 
+const { handlePilotMessage } = require("../lib/pilot");
 const { matchBenefits } = require("../lib/eligibility");
 const {
   updateSession,
@@ -156,6 +157,20 @@ async function handleMessage(userId, text, session, meta = {}) {
     updateSession(userId, { step: session.stepBeforeDelete || "menu", stepBeforeDelete: null });
     return { reply: msgs().deleteCancelled() };
   }
+
+  // ── Partner programmes (docs/PILOT.md): people an organisation signed up ──
+  // Their YES to the partner's first message is their consent for that
+  // programme, so this runs before Faida's own consent step.
+  if (!meta.isVoice) {
+    try {
+      const pilot = await handlePilotMessage(userId, rawText, { image: meta.image });
+      if (pilot) return pilot;
+    } catch (err) {
+      logEvent("pilot_handler_error", { error: err.message });
+    }
+  }
+  // A photo nobody asked for: nothing to answer
+  if (meta.image && !rawText) return {};
 
   // ── Consent (Kenya Data Protection Act) ──
   if (session.step === "ask_consent") {
