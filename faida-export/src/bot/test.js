@@ -6,6 +6,8 @@
 process.env.NODE_ENV = "test";
 // Tests choose the flow themselves; dotenv won't override a key that's already set
 process.env.FAIDA_AGENT = "off";
+// Never touch the real database: test users once made up most of its rows
+process.env.SUPABASE_URL = "";
 // Saved forms go to a throwaway folder, removed when the run ends
 process.env.FAIDA_FORM_STORE_DIR = require("path").join(require("os").tmpdir(), `faida-test-forms-${process.pid}`);
 process.env.FAIDA_EXPORT_DIR = require("path").join(require("os").tmpdir(), `faida-test-exports-${process.pid}`);
