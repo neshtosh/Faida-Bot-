@@ -562,10 +562,16 @@ function phoneToUserId(phone) {
  */
 async function processOutbox(channel, { limit = 20 } = {}) {
   const store = getPilotStore();
-  const queued = await store.list("outbox", { status: "queued" }, { orderBy: "created_at", limit });
+  // No limit on the read: a suspended organisation's waiting messages mustn't block everyone else's
+  const queued = await store.list("outbox", { status: "queued" }, { orderBy: "created_at" });
   const result = { sent: 0, failed: 0, skipped: 0 };
+  const orgs = new Map();
   for (const msg of queued) {
     try {
+      // A suspended organisation's messages wait; they go out if it's reactivated
+      if (!orgs.has(msg.org_id)) orgs.set(msg.org_id, await store.get("organisations", msg.org_id));
+      if (orgs.get(msg.org_id)?.status === "suspended") continue;
+      if (result.sent + result.failed + result.skipped >= limit) break;
       const tpl = getTemplate(msg.template);
       const person = await store.get("people", msg.person_id);
       const p = msg.participation_id ? await store.get("participations", msg.participation_id) : null;

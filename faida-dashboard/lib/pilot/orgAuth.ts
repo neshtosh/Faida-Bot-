@@ -42,7 +42,7 @@ export async function getOrgContext(): Promise<OrgContext | null> {
   const member = await store.get("org_members", claims.m);
   if (!member || !member.active || member.org_id !== claims.o) return null;
   const org = await store.get("organisations", member.org_id);
-  if (!org) return null;
+  if (!org || org.status === "suspended") return null;
   return { member, org };
 }
 

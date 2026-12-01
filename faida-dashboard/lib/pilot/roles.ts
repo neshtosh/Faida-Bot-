@@ -20,6 +20,7 @@ const CAN = {
   people: ["org_admin", "programme_manager", "field_officer"],
   report: ["org_admin", "programme_manager", "me_viewer"],
   members: ["org_admin"],
+  profile: ["org_admin"],
 } as const;
 
 export type Permission = keyof typeof CAN;

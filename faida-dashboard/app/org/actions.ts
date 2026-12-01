@@ -12,6 +12,7 @@ import { requireOrgContext, verifyPassword } from "@/lib/pilot/orgAuth";
 import { ORG_COOKIE, ORG_SESSION_TTL_SECONDS, createOrgSessionToken, isOrgAuthConfigured } from "@/lib/pilot/orgSession";
 import { getPilotStore } from "@/lib/pilot/store";
 import * as svc from "@/lib/pilot/service";
+import * as onboarding from "@/lib/pilot/onboarding";
 import type { Permission } from "@/lib/pilot/roles";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "");
@@ -39,15 +40,48 @@ export async function loginAction(fd: FormData) {
   const password = str(fd, "password");
   const store = getPilotStore();
   if (!store || !isOrgAuthConfigured()) redirect(`/org/login?err=${encodeURIComponent("Sign-in isn't set up on this server yet.")}`);
+  const back = (msg: string) => `/org/login?email=${encodeURIComponent(email)}&err=${encodeURIComponent(msg)}`;
   const [member] = await store.list("org_members", { email }, { limit: 1 });
+  if (member && member.active && !member.password_hash) {
+    redirect(back("You haven't set a password yet. Open the link in the invite email we sent you."));
+  }
   if (!member || !member.active || !verifyPassword(password, member.password_hash)) {
-    redirect(`/org/login?err=${encodeURIComponent("That email and password don't match an active account.")}`);
+    redirect(back("That email and password don't match an active account."));
+  }
+  const org = await store.get("organisations", member.org_id);
+  if (!org || org.status === "suspended") {
+    redirect(back("Your organisation's account is paused. Write to onboard@faidahelp.co.ke."));
   }
   await store.update("org_members", member.id, { last_login_at: new Date().toISOString() });
   cookies().set(ORG_COOKIE, await createOrgSessionToken(member.id, member.org_id, member.role), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: ORG_SESSION_TTL_SECONDS,
   });
   redirect("/org");
+}
+
+/** From the invite email: choose a password, then go straight in. */
+export async function acceptInviteAction(fd: FormData) {
+  const token = str(fd, "token");
+  let member;
+  try {
+    member = await onboarding.acceptInvite(token, str(fd, "password"), str(fd, "confirm"));
+  } catch (e) {
+    if (!(e instanceof svc.PilotError)) throw e;
+    redirect(`/org/invite/${encodeURIComponent(token)}?err=${encodeURIComponent(e.message)}`);
+  }
+  cookies().set(ORG_COOKIE, await createOrgSessionToken(member.id, member.org_id, member.role), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: ORG_SESSION_TTL_SECONDS,
+  });
+  redirect("/org/profile?welcome=1");
+}
+
+export async function updateProfileAction(fd: FormData) {
+  await run("profile", "/org/profile", async (ctx) => {
+    const input: Record<string, string> = {};
+    for (const k of ["name", "kind", "about", "website", "contact_name", "contact_role", "contact_email", "contact_phone", "area", "wards"]) input[k] = str(fd, k);
+    await onboarding.updateProfile(ctx.org.id, input);
+    return "Profile saved.";
+  });
 }
 
 export async function logoutAction() {

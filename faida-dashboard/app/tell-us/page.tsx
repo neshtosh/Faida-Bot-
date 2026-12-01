@@ -17,8 +17,8 @@ export default function TellUsPage() {
           </a>
           <h1 className="mt-6 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">Tell us about your programme</h1>
           <p className="mt-3 max-w-2xl text-base sm:text-lg text-slate-800">
-            It takes about 5 minutes. We use your answers to draft the programme in Faida: who qualifies, the documents people need,
-            the places and the dates. Then we contact you to set it up together.
+            It takes about 5 minutes. We use your answers to set up your organisation&apos;s workspace and draft the programme in Faida:
+            who qualifies, the documents people need, the places and the dates. Then we email you a link to sign in.
           </p>
         </div>
       </header>

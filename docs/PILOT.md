@@ -398,7 +398,10 @@ once each.
 3. **Bot:** run it with the same three values. It reads and writes the same
    file (`faida-export/data/pilot-store.json`).
 
-### 14.1 How a partner gets started (added 1 December 2026)
+### 14.1 How a partner gets started (updated 1 December 2026)
+
+Organisations sign themselves up. Nobody at Faida has to act, but Faida
+staff can step in at any point.
 
 1. **They fill in the form.** "Tell us about your programme" on the
    organisations page opens a form at `/tell-us`. It asks for:
@@ -409,20 +412,52 @@ once each.
    - **how people take part today:** how they apply now, whether the partner
      already has a list of people, and whether there are sessions
    - **what they want Faida to do**
-2. **The enquiry is stored** in `programme_enquiries` (migration
-   `10_programme_enquiries.sql`).
-3. **Faida staff review it** under **Programme enquiries** (`/enquiries`) in the
-   admin dashboard. There they can mark it contacted or declined, add notes, or
-   select **Set up this partner**.
-4. **Setting up the partner** creates three things:
-   - the organisation
-   - an admin account for the person who wrote in (the temporary password is
-     shown once)
-   - a draft programme, with places, dates, ages, gender, wards and the
-     documents already filled in. Each document becomes a photo question in the
-     bot.
-5. **The partner signs in** at `/org/login`, checks the draft under Setup,
-   opens it and starts signing people up.
+2. **Their workspace is created at once** (migrations `10_programme_enquiries.sql`
+   and `11_org_onboarding.sql`):
+   - the enquiry, in `programme_enquiries`, marked set up
+   - the organisation, with status **pending**. Its **profile** holds the
+     form's answers: contact, area, wards, and what they told us.
+   - an admin account for the person who wrote in, with no password yet
+   - a draft programme with places, dates, ages, gender, wards and documents
+     filled in. Each document becomes a photo question in the bot.
+3. **They land on the sign-in page** with their email filled in, and a note
+   that an invite will arrive within about 10 minutes.
+4. **The invite goes out 5–10 minutes later.** The delay is random for each
+   enquiry. The dashboard queues the email in `email_outbox`, and the bot on
+   Railway sends it through Resend from `onboard@faidahelp.co.ke`.
+   - The email says the workspace is ready. It doesn't say anyone checked it.
+   - The body is encrypted while it waits, because it holds the sign-in link.
+5. **They open the link** (`/org/invite/<token>`):
+   - The link works once and expires 7 days after it's sent. Only a hash of
+     the token is stored.
+   - They choose a password of at least 10 characters and are signed in,
+     landing on their **Profile** page.
+   - The organisation becomes **active**.
+6. **They check the profile and the draft programme**, open the programme
+   and start signing people up.
 
-There's no email notification of new enquiries yet. Faida staff check the
-list, or a mail provider can be added later.
+If the email already has a Faida account, no second workspace is made. They
+are told to sign in, and the enquiry waits for Faida staff.
+
+**What Faida staff can do** (admin dashboard, **Partner organisations**, open
+an organisation):
+
+| Action | What it does |
+|---|---|
+| Send now | The waiting invite goes out within a minute. |
+| Hold / Release | Stops the invite going out until released. |
+| Send a new invite | A fresh link goes out at once. Earlier links stop working. |
+| Suspend | Staff are signed out and can't sign in. Their emails and WhatsApp messages wait. |
+| Reactivate | Undoes a suspension. Waiting messages go out. |
+| Delete | Removes the organisation and everything in it. Staff must type its name to confirm. The enquiry is kept, marked declined. |
+
+**Settings:**
+- **Bot (Railway):** `RESEND_API_KEY`. Optional: `EMAIL_FROM` (default
+  `Faida <onboard@faidahelp.co.ke>`) and `EMAIL_REPLY_TO`.
+- **Dashboard (Vercel):** optional `PUBLIC_SITE_URL` for the links in emails,
+  and `ORG_INVITE_DELAY_SECONDS` (default `300-600`).
+- **Resend:** add and verify the domain `faidahelp.co.ke`, using the DNS
+  records Resend gives you.
+
+**Not built yet:** password reset for staff who forget their password, and
+emails for other moments (new team members, decisions).

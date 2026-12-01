@@ -7,9 +7,12 @@ import { getPilotStore } from "@/lib/pilot/store";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sign in · Faida for organisations" };
 
-export default async function OrgLoginPage({ searchParams }: { searchParams: { err?: string } }) {
+type Params = { err?: string; email?: string; invited?: string; existing?: string };
+
+export default async function OrgLoginPage({ searchParams }: { searchParams: Params }) {
   if (await getOrgContext()) redirect("/org");
   const ready = isOrgAuthConfigured() && !!getPilotStore();
+  const email = String(searchParams.email || "").slice(0, 200);
   return (
     <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="card w-full max-w-sm p-6 space-y-5">
@@ -24,11 +27,24 @@ export default async function OrgLoginPage({ searchParams }: { searchParams: { e
             Sign-in isn&apos;t set up on this server yet. It needs ADMIN_SESSION_SECRET (or ORG_SESSION_SECRET) and the pilot database.
           </p>
         ) : null}
+        {searchParams.invited && email ? (
+          <div role="status" className="rounded-md border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900 space-y-2">
+            <p className="font-semibold">Thank you. We&apos;re setting up your organisation&apos;s workspace.</p>
+            <p>We&apos;ll email an invite to <strong className="break-all">{email}</strong> within about 10 minutes. Open the link in it to choose your password and sign in.</p>
+            <p className="text-brand-800">Can&apos;t find it? Check your spam folder, or write to <a className="underline" href="mailto:onboard@faidahelp.co.ke">onboard@faidahelp.co.ke</a>.</p>
+          </div>
+        ) : null}
+        {searchParams.existing && email ? (
+          <div role="status" className="rounded-md border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900 space-y-2">
+            <p className="font-semibold">Thank you. You already have a Faida account.</p>
+            <p>Sign in to add this programme to your workspace. We&apos;ve kept your answers, and someone from Faida will be in touch.</p>
+          </div>
+        ) : null}
         {searchParams.err ? <p role="alert" className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-800">{searchParams.err}</p> : null}
         <form action={loginAction} className="space-y-4">
           <label className="block">
             <span className="label">Email</span>
-            <input className="input" type="email" name="email" autoComplete="username" required />
+            <input className="input" type="email" name="email" autoComplete="username" defaultValue={email} required />
           </label>
           <label className="block">
             <span className="label">Password</span>
@@ -36,7 +52,10 @@ export default async function OrgLoginPage({ searchParams }: { searchParams: { e
           </label>
           <button className="btn-primary w-full" type="submit">Sign in</button>
         </form>
-        <p className="text-xs text-slate-500">Accounts are created by your organisation&apos;s admin. Faida staff create the first one.</p>
+        <p className="text-xs text-slate-500">
+          New organisation? <a className="underline" href="/tell-us">Tell us about your programme</a> and we&apos;ll email you an invite.
+          Staff accounts are added by your organisation&apos;s admin.
+        </p>
       </div>
     </main>
   );

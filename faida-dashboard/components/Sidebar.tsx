@@ -46,7 +46,7 @@ const NAV_ITEMS = [
     href: "/organisations",
     label: "Partner organisations",
     icon: "🤝",
-    match: (path: string) => path === "/organisations",
+    match: (path: string) => path === "/organisations" || path.startsWith("/organisations/"),
   },
   {
     href: "/settings",

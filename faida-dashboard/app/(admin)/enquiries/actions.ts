@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 import { setUpPartner, updateEnquiry } from "@/lib/pilot/enquiries";
+import { siteOrigin } from "@/lib/pilot/onboarding";
 import { PilotError } from "@/lib/pilot/service";
 
 async function requireAdmin() {
@@ -23,15 +24,13 @@ export async function updateEnquiryAction(fd: FormData) {
   redirect(`/enquiries/${id}?saved=1`);
 }
 
-export type SetUpState = { error?: string; email?: string; tempPassword?: string; organisation?: string; programme?: string };
+export type SetUpState = { error?: string; email?: string; organisation?: string; programme?: string; orgId?: string; sendAfter?: string };
 
-/** Faida admin: create the organisation, its first admin and a draft programme from an enquiry. */
+/** Faida admin: create the organisation, its first admin and a draft programme from an enquiry, and email the invite now. */
 export async function setUpPartnerAction(_prev: SetUpState, fd: FormData): Promise<SetUpState> {
   if (!(await verifySessionToken(cookies().get(SESSION_COOKIE)?.value))) return { error: "Your admin session has expired. Sign in again." };
   try {
-    // No revalidatePath here: it would re-render this page at once and replace the
-    // panel showing the one-time password. The enquiry pages are dynamic anyway.
-    return await setUpPartner(String(fd.get("id") || ""));
+    return await setUpPartner(String(fd.get("id") || ""), { delaySeconds: 0, origin: siteOrigin() });
   } catch (e) {
     if (e instanceof PilotError) return { error: e.message };
     throw e;

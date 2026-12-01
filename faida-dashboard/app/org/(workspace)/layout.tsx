@@ -20,6 +20,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             <span className="truncate text-sm font-semibold text-slate-800">{org.name}</span>
             <nav className="flex items-center gap-3 text-sm">
               <Link href="/org" className="text-slate-600 hover:text-slate-900">Programmes</Link>
+              <Link href="/org/profile" className="text-slate-600 hover:text-slate-900">Profile</Link>
               {can(member.role, "members") ? <Link href="/org/members" className="text-slate-600 hover:text-slate-900">Team</Link> : null}
             </nav>
           </div>

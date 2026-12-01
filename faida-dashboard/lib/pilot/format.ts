@@ -53,3 +53,10 @@ export const AWAITING: Record<string, string> = {
   confirm_leave: "whether they want to leave",
   why: "",
 };
+
+/** Partner organisation status (migration 11_org_onboarding.sql). */
+export const ORG_STATUS: Record<string, { label: string; cls: string }> = {
+  pending: { label: "Waiting for invite", cls: "bg-amber-50 text-amber-800" },
+  active: { label: "Active", cls: "bg-brand-50 text-brand-700" },
+  suspended: { label: "Suspended", cls: "bg-red-50 text-red-700" },
+};

@@ -7,7 +7,8 @@
 import { requirePilotStore, type Row } from "./store";
 import { normaliseKenyanPhone } from "./phone";
 import { APPLY_CHANNELS, ORG_KINDS, PROGRAMME_TYPES, WANTS } from "./kinds";
-import { createOrganisation, createProgramme, PilotError } from "./service";
+import { createProgramme, PilotError } from "./service";
+import { createPendingOrganisation, inviteDelaySeconds, queueInvite } from "./onboarding";
 
 export type EnquiryValues = Record<string, string | string[]>;
 
@@ -103,26 +104,45 @@ export async function updateEnquiry(id: string, patch: { status?: string; notes?
 }
 
 /**
- * Sets up the partner from an enquiry: the organisation, its first admin
- * (the person who filled in the form) and a draft programme with who
- * qualifies, the documents, places and dates already filled in.
+ * Sets up the partner from an enquiry: the organisation (pending until its
+ * admin accepts the invite), an admin account for the person who wrote in,
+ * a draft programme with who qualifies, the documents, places and dates
+ * filled in, and an invite email queued to go out after `delaySeconds`.
  */
-export async function setUpPartner(id: string) {
+export async function setUpPartner(id: string, opts: { delaySeconds: number; origin: string }) {
   const e = await getEnquiry(id);
   if (e.status === "set_up") throw new PilotError("This enquiry has already been set up.");
-  const d = (e.details || {}) as Row;
-  const created = await createOrganisation({
-    name: e.organisation_name, kind: e.organisation_kind, adminName: e.contact_name, adminEmail: e.contact_email,
-  });
   const store = requirePilotStore();
-  const [member] = await store.list("org_members", { org_id: created.org.id }, { limit: 1 });
-  const programme = await createProgramme({ org: created.org, member }, {
+  const email = String(e.contact_email).toLowerCase();
+  const [existing] = await store.list("org_members", { email }, { limit: 1 });
+  if (existing) throw new PilotError(`${email} already has a Faida account. Add the programme in their existing workspace instead.`);
+  const d = (e.details || {}) as Row;
+  const { org, member } = await createPendingOrganisation(e);
+  const programme = await createProgramme({ org, member }, {
     name: e.programme_name, code: "", description: d.description || "", description_sw: "",
     places: d.places ? String(d.places) : "", opens_at: d.opens_at || "", closes_at: d.closes_at || "",
     minAge: d.min_age ? String(d.min_age) : "", maxAge: d.max_age ? String(d.max_age) : "",
     gender: d.gender || "any", wards: d.wards || "",
     standard: ["ward", "birth_year", "gender"], extra: "", documents: d.documents || "",
   });
-  await store.update("programme_enquiries", e.id, { status: "set_up", org_id: created.org.id, programme_id: programme.id });
-  return { email: created.email, tempPassword: created.tempPassword, organisation: created.org.name, programme: programme.name };
+  const invite = await queueInvite(org, member, { delaySeconds: opts.delaySeconds, origin: opts.origin, programmeName: programme.name });
+  await store.update("programme_enquiries", e.id, { status: "set_up", org_id: org.id, programme_id: programme.id });
+  return { email, orgId: org.id, organisation: org.name as string, programme: programme.name as string, sendAfter: invite.sendAfter.toISOString() };
+}
+
+/**
+ * Right after the public form: sets the partner up and schedules the invite.
+ * If the email already has an account, the enquiry waits for Faida staff.
+ */
+export async function autoSetUp(enquiry: Row, origin: string): Promise<{ email: string; existingAccount: boolean }> {
+  const email = String(enquiry.contact_email).toLowerCase();
+  const [existing] = await requirePilotStore().list("org_members", { email }, { limit: 1 });
+  if (existing) {
+    await requirePilotStore().update("programme_enquiries", enquiry.id, {
+      notes: "This email already had a Faida account, so no new workspace was made. Add the programme in their existing workspace.",
+    });
+    return { email, existingAccount: true };
+  }
+  await setUpPartner(enquiry.id, { delaySeconds: inviteDelaySeconds(), origin });
+  return { email, existingAccount: false };
 }

@@ -30,6 +30,7 @@ const cloud = require("../lib/whatsapp-cloud");
 const { startPilotScheduler } = require("../lib/pilot");
 const { startOpportunityScheduler } = require("../lib/opportunities");
 const { startBenefitsScheduler } = require("../lib/benefits-store");
+const { startEmailScheduler } = require("../lib/email-outbox");
 
 const AUTH_FOLDER = path.join(__dirname, "../../.auth");
 if (!fs.existsSync(AUTH_FOLDER)) fs.mkdirSync(AUTH_FOLDER, { recursive: true });
@@ -41,6 +42,8 @@ validateEnv();
 startHealthServer(PORT);
 startBenefitsScheduler();
 startOpportunityScheduler();
+// Organisation invites and other emails the dashboard queues (sent through Resend)
+startEmailScheduler();
 
 // Per-user promise chains so each user's messages are handled in order: a
 // second message (or one sent while an AI reply is pending) must see the

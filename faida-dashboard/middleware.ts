@@ -16,6 +16,8 @@ function isOrgPath(pathname: string) {
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (PUBLIC_PATHS.includes(pathname)) return NextResponse.next();
+  // Invite links (from the email organisations get after the enquiry form) check their own token
+  if (pathname.startsWith("/org/invite/")) return NextResponse.next();
 
   if (isOrgPath(pathname)) {
     if (await verifyOrgSessionToken(req.cookies.get(ORG_COOKIE)?.value)) return NextResponse.next();
