@@ -18,7 +18,8 @@ const qrcode = require("qrcode-terminal");
 const path = require("path");
 const fs = require("fs");
 
-const { handleMessage } = require("./handler");
+const { handleMessage, resumeAfterFormFetch } = require("./handler");
+const { setFormReadyNotifier } = require("../forms/ondemand");
 const { getOrCreate } = require("../lib/session");
 const { startReminderScheduler } = require("../lib/reminders");
 const { logIncoming, logReply, logError, logger } = require("../lib/logger");
@@ -41,6 +42,20 @@ startHealthServer(PORT);
 startBenefitsScheduler();
 startOpportunityScheduler();
 
+// Per-user promise chains so each user's messages are handled in order: a
+// second message (or one sent while an AI reply is pending) must see the
+// state the first one left behind
+const userQueues = new Map();
+
+function runForUser(userId, task) {
+  const next = (userQueues.get(userId) || Promise.resolve()).then(task, task);
+  userQueues.set(userId, next);
+  next.finally(() => {
+    if (userQueues.get(userId) === next) userQueues.delete(userId);
+  });
+  return next;
+}
+
 // Latest live socket — reconnects replace it, and the reminder scheduler
 // (started once) must always send through the current one.
 let activeSock = null;
@@ -48,9 +63,13 @@ const baileysChannel = createBaileysChannel(() => activeSock);
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 let schedulersStarted = false;
+// The channel messages go out on (Baileys or the Cloud API), for messages
+// Faida starts itself, like "your form is ready"
+let liveChannel = null;
 
 /** Starts the deadline reminders and the pilot outbox once, on whichever channel is live. */
 function startSchedulers(channel) {
+  liveChannel = channel;
   if (schedulersStarted) return;
   schedulersStarted = true;
   startReminderScheduler(async (userId, text) => {
@@ -97,6 +116,31 @@ async function processIncoming(channel, userId, messageContent, meta = {}) {
     } catch (_) {}
   }
 }
+
+// Saved forms past their retention period are deleted, at start and twice a day
+const { sweepExpiredForms } = require("../lib/formstore");
+const sweepForms = () => {
+  try {
+    const n = sweepExpiredForms();
+    if (n) logger.info({ event: "saved_forms_expired", count: n }, "Deleted expired saved forms");
+  } catch (err) {
+    logError(err, { event: "saved_forms_sweep" });
+  }
+};
+sweepForms();
+setInterval(sweepForms, 12 * 60 * 60 * 1000).unref();
+
+// A constituency's form was fetched in the background: pick the user's
+// application up again (in their queue, so it can't race their messages)
+setFormReadyNotifier(({ userId }) =>
+  runForUser(userId, async () => {
+    const reply = resumeAfterFormFetch(userId, await getOrCreate(userId));
+    if (!reply) return; // they moved on while it was fetching
+    if (!liveChannel) throw new Error("WhatsApp not connected");
+    await liveChannel.sendText(userId, reply);
+    logReply(userId, reply);
+  })
+);
 
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);
@@ -206,7 +250,8 @@ async function startBot() {
 
       if (!messageContent.trim() && !isVoice && !image) continue;
 
-      await processIncoming(baileysChannel, msg.key.remoteJid, messageContent, { isVoice, image });
+      const userId = msg.key.remoteJid;
+      runForUser(userId, () => processIncoming(baileysChannel, userId, messageContent, { isVoice, image }));
     }
   });
 }
@@ -248,7 +293,7 @@ function startCloud() {
         }
       }
       if (!m.text.trim() && !m.isVoice && !image) continue;
-      await processIncoming(channel, m.userId, m.text, { isVoice: m.isVoice, image });
+      runForUser(m.userId, () => processIncoming(channel, m.userId, m.text, { isVoice: m.isVoice, image }));
     }
   });
 

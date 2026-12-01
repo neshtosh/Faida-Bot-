@@ -18,6 +18,9 @@ const PII_FIELD_KEYS = [
   "fullName", "idNumber", "phoneNumber", "email", "parentGuardianId",
   "studentIdNumber", "kraPin", "bankAccountNumber", "mpesaNumber",
   "ncpwdCertNumber", "businessRegNo", "groupRegNo",
+  // Official forms (e.g. NG-CDF bursaries): the student and family
+  "studentName", "parentName", "parentId", "parentPhone", "fatherName", "motherName",
+  "guardianName", "dateOfBirth", "admissionNumber", "nemisNumber",
 ];
 
 /**

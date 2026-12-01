@@ -12,35 +12,60 @@ function privacyContactLine(label) {
 }
 
 const PRIVACY_BODY_EN = () =>
-  `To match you to benefits, Faida asks for your age, gender, county, work status and whether you have a disability. ` +
-  `If you apply through Faida, we also ask for details like your ID and phone number.\n\n` +
-  `• We use this only to find benefits and prepare applications for you. We never sell it.\n` +
-  `• You're stored under a coded ID, not your phone number. Sensitive form details are encrypted.\n` +
-  `• If you use *CHAT*, your messages and profile are sent to our AI provider to write answers.\n` +
-  `• Type *PRIVACY* to read this again, or *DELETE MY DATA* to erase everything — anytime.\n` +
+  `To find what fits you, I'll ask a few things: your age, gender, county, work, and whether you have a disability. ` +
+  `If you apply through me, I'll also need details like your ID and phone number.
+
+` +
+  `• It's only used to help you, and never sold.
+` +
+  `• You're saved under a code, not your phone number. Sensitive details are encrypted.
+` +
+  `• Details you give when applying (like your ID) are saved encrypted so you don't have to type them again. Forms I fill for you are kept for ${require("./formstore").retentionDays()} days so you can get them again, then deleted.
+` +
+  `• Our AI provider reads your messages so I can reply.
+` +
+  `• Type *PRIVACY* anytime to read this, or *DELETE MY DATA* to erase everything.
+` +
   privacyContactLine("Privacy questions");
 
 const PRIVACY_BODY_SW = () =>
-  `Ili kukulinganisha na fursa, Faida inauliza umri, jinsia, kaunti, hali ya kazi na kama una ulemavu. ` +
-  `Ukiomba kupitia Faida, tunauliza pia maelezo kama namba ya kitambulisho na ya simu.\n\n` +
-  `• Tunatumia taarifa hizi tu kukutafutia fursa na kuandaa maombi yako. Hatuziuzi kamwe.\n` +
-  `• Umehifadhiwa kwa namba ya siri, si namba yako ya simu. Maelezo nyeti ya fomu yamesimbwa.\n` +
-  `• Ukitumia *CHAT*, ujumbe na wasifu wako hutumwa kwa mtoa huduma wetu wa AI ili kuandika majibu.\n` +
-  `• Andika *PRIVACY* kusoma haya tena, au *DELETE MY DATA* kufuta kila kitu — wakati wowote.\n` +
+  `Ili nikutafutie kinachokufaa, nitakuuliza mambo machache: umri, jinsia, kaunti, kazi, na kama una ulemavu. ` +
+  `Ukiomba kupitia kwangu, nitahitaji pia maelezo kama namba ya kitambulisho na ya simu.
+
+` +
+  `• Zinatumika tu kukusaidia, na haziuzwi kamwe.
+` +
+  `• Umehifadhiwa kwa namba ya siri, si namba yako ya simu. Maelezo nyeti yamesimbwa.
+` +
+  `• Maelezo unayotoa unapoomba (kama kitambulisho) huhifadhiwa yakiwa yamesimbwa ili usiyaandike tena. Fomu ninazokujazia huhifadhiwa kwa siku ${require("./formstore").retentionDays()} ili uweze kuzipata tena, kisha hufutwa.
+` +
+  `• Mtoa huduma wetu wa AI husoma ujumbe wako ili niweze kukujibu.
+` +
+  `• Andika *PRIVACY* wakati wowote kusoma haya, au *DELETE MY DATA* kufuta kila kitu.
+` +
   privacyContactLine("Maswali kuhusu faragha");
 
 const MESSAGES_EN = {
   consentNotice: () =>
     `🔒 *Your privacy — please read*\n\n` +
     PRIVACY_BODY_EN() +
-    `\nReply *1* — I agree\nReply *2* — No, thanks`,
+    `\nReply *YES* to agree, or *NO* if you'd rather not.`,
 
   consentUpdated: () =>
     `We've updated how Faida handles your information. Please review it before we continue.\n\n` +
     MESSAGES_EN.consentNotice(),
 
   consentRequired: () =>
-    `Please reply *1* to agree or *2* to decline.\n\n` + MESSAGES_EN.consentNotice(),
+    `Please reply *YES* to agree or *NO* to decline.\n\n` + MESSAGES_EN.consentNotice(),
+
+  naturalWelcome: () =>
+    `🌿 *Hi, I'm Faida.*\n\n` +
+    `Grants, loans, jobs, training, health cover and more are on offer from government, your county and ward, NGOs, SACCOs, employers and colleges. ` +
+    `I find the ones that fit you and help you apply. It's free.\n\n` +
+    `You don't need to know what to ask for. Just tell me about yourself and what you need, in English or Kiswahili.\n\n` +
+    `First, a quick word on your privacy:\n\n` +
+    PRIVACY_BODY_EN() +
+    `\nReply *YES* and we'll get started.`,
 
   consentDeclined: () =>
     `No problem — we haven't kept your answers.\n\n` +
@@ -182,8 +207,8 @@ const MESSAGES_EN = {
     `• *MENU* — All options`,
 
   aiError: () =>
-    `Sorry, something went wrong with the AI assistant. Please try again in a moment.\n\n` +
-    `Type *MENU* for other options.`,
+    `Sorry, I couldn't reply just now. Please send that again in a moment.\n\n` +
+    `_(Or type *MENU* to see what else I can do.)_`,
 
   opportunitiesRefreshed: (count) =>
     `✅ *Verified opportunities updated!*\n\n` +
@@ -213,9 +238,9 @@ const MESSAGES_EN = {
 
   formError: () => `Something went wrong with the form assistant. Type *MENU* to continue.`,
 
-  rateLimited: () =>
-    `⏳ You're sending messages very quickly!\n\n` +
-    `Please wait a moment before sending more. Faida is here to help — take your time. 😊`,
+  rateLimited: (minutes = 1, inApplication = false) =>
+    `⏳ That's a lot of messages in a short time. Please wait about ${minutes} minute${minutes === 1 ? "" : "s"}, then carry on.` +
+    (inApplication ? `\n\nYour answers so far are saved. Just send your answer again.` : ""),
 
   voiceMessage: () =>
     `🎤 I received your voice message, but I can only read typed text right now.\n\n` +
@@ -359,16 +384,16 @@ const MESSAGES_EN = {
     `✅ Application saved. We've kept all your answers.\n\n` +
     `Reply *APPLY${resumeIndex ? ` ${resumeIndex}` : ""}* to resume this benefit, or *MENU* for more.`,
 
-  applyCompleteHeader: (benefitName, refCode) =>
+  applyCompleteHeader: (benefitName, refCode, atOffice = true) =>
     `🎉 *Application Ready!*\n\n` +
     `Thank you for completing your *${benefitName}* application.\n\n` +
     `Your reference code: *${refCode}*\n` +
-    `Save this code — you'll need it at the office.\n\n` +
+    (atOffice ? `Save this code — you'll need it at the office.\n\n` : `Save this code so you can find these answers again.\n\n`) +
     `━━━━━━━━━━━━━━━━━━━━\n`,
 
   applyCompleteDocumentInfo: () =>
     `📋 *Pre-filled Application Form*\n` +
-    `(Keep reading — this is your form. Screenshot or copy it!)\n\n`,
+    `(Your answers are below, and attached as a PDF to print or show.)\n\n`,
 
   applyCompleteNextStepsOffice: (officeName, address, phone, hours) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -380,10 +405,83 @@ const MESSAGES_EN = {
 
   applyCompleteNextStepsMobile: (dialCode, website) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
-    `📱 *Next Step: Apply on your phone:*\n\n` +
-    `Dial *${dialCode}* on your phone, OR\n` +
-    `Visit: ${website}\n\n` +
+    `📱 *Next step: apply on your phone*\n\n` +
+    `Dial ${dialCode}, or visit ${website}\n\n` +
     `Your answers above are ready to enter.`,
+
+  applyCompleteNextStepsInPerson: (place, website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🏢 *Next step: apply in person*\n\n` +
+    `Take your answers (the PDF below), your documents and this reference code to ${place}. ` +
+    `They'll give you their form to fill in: copy your answers across.` +
+    (website ? `\nMore information: ${website}` : ""),
+
+  applyCompleteNextStepsOnline: (website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🌐 *Next step: apply online*\n\n` +
+    `Go to ${website} and enter the answers above.\n` +
+    `Have the documents listed ready to upload.`,
+
+  applyOfficialFormFound: (title, count, outdated = null) =>
+    outdated
+      ? `📄 I have the official *${title}*, but it's the ${outdated} form, so the office may have a newer one. ` +
+        `I'll still fill it in, so your answers are ready to copy onto the new form if needed (${count} questions; type SKIP for any you don't know).`
+      : `📄 Good news: I have the official *${title}*. I'll fill it in as we go (${count} questions; type SKIP for any you don't know).`,
+
+  applyOfficialFormMissing: (place) =>
+    `I don't have ${place}'s own form yet, so I'll prepare your answers for you to copy onto the form from the office.`,
+
+  applyOfficialFormFetching: (place) =>
+    `📄 Let me get ${place}'s official bursary form. It takes about 2–3 minutes, and I'll message you as soon as it's ready.
+
+` +
+    `Prefer not to wait? Reply *SKIP* and I'll prepare your answers in Faida's own format instead.`,
+
+  applyOfficialFormStillFetching: (place) =>
+    `⏳ Still getting ${place}'s form. I'll message you as soon as it's ready, or reply *SKIP* to carry on without it.`,
+
+  applyOfficialFormReady: ({ title, refCode, leaveBlank, documents, returnTo, outdated = null }) =>
+    `✅ *Your form is ready.* It's the official ${title}, filled in with your answers (attached).\n\n` +
+    (outdated
+      ? `⚠️ This is the ${outdated} form. Ask the office if it's still accepted. If they've issued a new one, copy your answers across from this.\n\n`
+      : "") +
+    `*Before you hand it in:*\n` +
+    `1. Print it and check every answer.\n` +
+    leaveBlank.map((x, i) => `${i + 2}. ${x}`).join("\n") +
+    `\n\n*Attach:*\n` +
+    documents.map((x) => `• ${x}`).join("\n") +
+    (returnTo ? `\n\nThen take it to the *${returnTo}* before the deadline.` : "") +
+    `\n\nYour Faida reference: *${refCode}*`,
+
+  officialFormFailed: () =>
+    `Sorry, I couldn't attach the filled form just now. Please start this application again in a little while.`,
+
+  formKept: (days) => `🗂️ I'll keep a copy for ${days} days in case you lose it: reply *MY FORM* anytime to get it again.`,
+
+  applyPrefillOffer: (lines, remaining) =>
+    `I already have these details from before:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\n` +
+    `Reply *YES* to use them` +
+    (remaining > 0 ? ` (then just ${remaining} new question${remaining === 1 ? "" : "s"})` : "") +
+    `, or *NO* to answer everything again.`,
+
+  applyPrefillAsk: () => `Please reply *YES* to use your saved details, or *NO* to answer each question again.`,
+
+  applyPrefillUsed: (count) => `Done: I've filled in ${count} answer${count === 1 ? "" : "s"} from before.`,
+
+  applyResumed: (benefitName, count) =>
+    `Picking up your *${benefitName}* application where you left off (${count} answer${count === 1 ? "" : "s"} saved). Type *BACK* to change the last one.`,
+
+  applyLooksLikeQuestion: () =>
+    `That looks like a question, so I haven't saved it as your answer. Type *CANCEL* to pause the form and ask me anything, or answer this:`,
+
+  myFormSent: (title, savedAt, total) =>
+    `📄 Here's your *${title}* again (filled on ${new Date(savedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}).` +
+    (total > 1 ? `\n\nYou have ${total} saved forms. Reply *MY FORM 2*, *MY FORM 3*… for older ones.` : ""),
+
+  myFormNone: (days) =>
+    `I don't have any saved forms for you. I keep filled official forms for ${days} days after you complete them.`,
+
+  myFormMissing: (total) => `You have ${total} saved form${total === 1 ? "" : "s"}. Reply *MY FORM* for the newest${total > 1 ? `, up to *MY FORM ${total}*` : ""}.`,
 
   applyCompleteFooter: () =>
     `━━━━━━━━━━━━━━━━━━━━\n\n` +
@@ -412,14 +510,23 @@ const MESSAGES_SW = {
   consentNotice: () =>
     `🔒 *Faragha yako — tafadhali soma*\n\n` +
     PRIVACY_BODY_SW() +
-    `\nJibu *1* — Nakubali\nJibu *2* — Hapana, asante`,
+    `\nJibu *NDIO* kukubali, au *HAPANA* kama hutaki.`,
 
   consentUpdated: () =>
     `Tumesasisha jinsi Faida inavyoshughulikia taarifa zako. Tafadhali zisome kabla hatujaendelea.\n\n` +
     MESSAGES_SW.consentNotice(),
 
   consentRequired: () =>
-    `Tafadhali jibu *1* kukubali au *2* kukataa.\n\n` + MESSAGES_SW.consentNotice(),
+    `Tafadhali jibu *NDIO* kukubali au *HAPANA* kukataa.\n\n` + MESSAGES_SW.consentNotice(),
+
+  naturalWelcome: () =>
+    `🌿 *Habari, mimi ni Faida.*\n\n` +
+    `Ruzuku, mikopo, kazi, mafunzo, bima ya afya na mengine mengi yanatolewa na serikali, kaunti na wadi yako, mashirika (NGOs), SACCO, waajiri na vyuo. ` +
+    `Nakutafutia yanayokufaa na kukusaidia kuomba. Ni bure.\n\n` +
+    `Huhitaji kujua cha kuuliza. Niambie tu kukuhusu na unachohitaji, kwa Kiswahili au Kiingereza.\n\n` +
+    `Kwanza, neno fupi kuhusu faragha yako:\n\n` +
+    PRIVACY_BODY_SW() +
+    `\nJibu *NDIO* tuanze.`,
 
   consentDeclined: () =>
     `Sawa — hatujahifadhi majibu yako.\n\n` +
@@ -578,17 +685,17 @@ const MESSAGES_SW = {
     `• *MENU* — Chaguo zote`,
 
   aiError: () =>
-    `Samahani, kuna tatizo na msaidizi wa AI. Jaribu tena baadaye.\n\n` +
-    `Andika *MENU* kwa chaguo zingine.`,
+    `Samahani, sikuweza kujibu sasa hivi. Tafadhali tuma tena baada ya muda mfupi.\n\n` +
+    `_(Au andika *MENU* kuona ninachoweza kufanya.)_`,
 
   opportunitiesRefreshed: (count) =>
     `✅ *Fursa zilizothibitishwa zimesasishwa!*\n\n` +
     `Tumepata *${count}* tangazo${count === 1 ? "" : " la"} kutoka vyanzo rasmi.\n\n` +
     `Andika *OPPORTUNITIES* kuona · *CHAT* kuuliza · *MENU* kwa zaidi.`,
 
-  rateLimited: () =>
-    `⏳ Unatumia ujumbe kwa haraka sana!\n\n` +
-    `Tafadhali subiri kidogo kabla ya kutuma zaidi. Faida iko hapa kukusaidia. 😊`,
+  rateLimited: (minutes = 1, inApplication = false) =>
+    `⏳ Ujumbe mwingi kwa muda mfupi. Tafadhali subiri kama dakika ${minutes}, kisha uendelee.` +
+    (inApplication ? `\n\nMajibu yako mpaka sasa yamehifadhiwa. Tuma jibu lako tena tu.` : ""),
 
   voiceMessage: () =>
     `🎤 Nimepokea ujumbe wako wa sauti, lakini kwa sasa naelewa maandishi tu.\n\n` +
@@ -723,16 +830,16 @@ const MESSAGES_SW = {
     `✅ Maombi yamehifadhiwa. Majibu yako yote yamehifadhiwa.\n\n` +
     `Jibu *APPLY${resumeIndex ? ` ${resumeIndex}` : ""}* kuendelea na fursa hii, au *MENU* kwa chaguo zaidi.`,
 
-  applyCompleteHeader: (benefitName, refCode) =>
+  applyCompleteHeader: (benefitName, refCode, atOffice = true) =>
     `🎉 *Maombi Yamekuwa Tayari!*\n\n` +
     `Asante kwa kukamilisha maombi ya *${benefitName}*.\n\n` +
     `Msimbo wako wa kumbukumbu: *${refCode}*\n` +
-    `Hifadhi msimbo huu — utahitaji kwa ofisi.\n\n` +
+    (atOffice ? `Hifadhi msimbo huu — utahitaji kwa ofisi.\n\n` : `Hifadhi msimbo huu ili upate majibu haya tena.\n\n`) +
     `━━━━━━━━━━━━━━━━━━━━\n`,
 
   applyCompleteDocumentInfo: () =>
-    `📋 *Fomu ya Maombi Iliojwa Kisha*\n` +
-    `(Endelea kusoma — hii ndio fomu yako. Piga picha au nakala!)\n\n`,
+    `📋 *Fomu ya Maombi Iliyojazwa*\n` +
+    `(Majibu yako yako hapa chini, na yameambatishwa kama PDF ya kuchapisha au kuonyesha.)\n\n`,
 
   applyCompleteNextStepsOffice: (officeName, address, phone, hours) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -744,10 +851,83 @@ const MESSAGES_SW = {
 
   applyCompleteNextStepsMobile: (dialCode, website) =>
     `━━━━━━━━━━━━━━━━━━━━\n` +
-    `📱 *Hatua inayofuata: Omba kwenye simu yako:*\n\n` +
-    `Piga *${dialCode}* kwenye simu yako, AU\n` +
-    `Tembelea: ${website}\n\n` +
+    `📱 *Hatua inayofuata: omba kwenye simu yako*\n\n` +
+    `Piga ${dialCode}, au tembelea ${website}\n\n` +
     `Majibu yako hapo juu yako tayari kuingiza.`,
+
+  applyCompleteNextStepsInPerson: (place, website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🏢 *Hatua inayofuata: omba ana kwa ana*\n\n` +
+    `Peleka majibu yako (PDF hapa chini), nyaraka zako na msimbo huu wa kumbukumbu ${place}. ` +
+    `Watakupa fomu yao ya kujaza: nakili majibu yako humo.` +
+    (website ? `\nMaelezo zaidi: ${website}` : ""),
+
+  applyCompleteNextStepsOnline: (website) =>
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `🌐 *Hatua inayofuata: omba mtandaoni*\n\n` +
+    `Nenda ${website} na uingize majibu yako hapo juu.\n` +
+    `Kuwa na nyaraka zilizoorodheshwa tayari kupakia.`,
+
+  applyOfficialFormFound: (title, count, outdated = null) =>
+    outdated
+      ? `📄 Nina fomu rasmi ya *${title}*, lakini ni ya ${outdated}, kwa hivyo huenda ofisi ina mpya. ` +
+        `Nitaijaza hata hivyo, ili majibu yako yawe tayari kunakiliwa kwenye fomu mpya ikihitajika (maswali ${count}; andika SKIP kwa usiyoyajua).`
+      : `📄 Habari njema: nina fomu rasmi ya *${title}*. Nitaijaza tunapoendelea (maswali ${count}; andika SKIP kwa usiyoyajua).`,
+
+  applyOfficialFormMissing: (place) =>
+    `Bado sina fomu ya ${place}, kwa hivyo nitaandaa majibu yako ili uyanakili kwenye fomu ya ofisini.`,
+
+  applyOfficialFormFetching: (place) =>
+    `📄 Ngoja nitafute fomu rasmi ya basari ya ${place}. Inachukua dakika 2–3, na nitakutumia ujumbe ikiwa tayari.
+
+` +
+    `Hutaki kusubiri? Jibu *SKIP* na nitaandaa majibu yako kwa muundo wa Faida badala yake.`,
+
+  applyOfficialFormStillFetching: (place) =>
+    `⏳ Bado natafuta fomu ya ${place}. Nitakutumia ujumbe ikiwa tayari, au jibu *SKIP* kuendelea bila hiyo.`,
+
+  applyOfficialFormReady: ({ title, refCode, leaveBlank, documents, returnTo, outdated = null }) =>
+    `✅ *Fomu yako iko tayari.* Ni fomu rasmi ya ${title}, imejazwa na majibu yako (imeambatishwa).\n\n` +
+    (outdated
+      ? `⚠️ Hii ni fomu ya ${outdated}. Uliza ofisi kama bado inakubaliwa. Kama wametoa mpya, nakili majibu yako kutoka hii.\n\n`
+      : "") +
+    `*Kabla ya kuiwasilisha:*\n` +
+    `1. Ichapishe na uhakiki kila jibu.\n` +
+    leaveBlank.map((x, i) => `${i + 2}. ${x}`).join("\n") +
+    `\n\n*Ambatisha:*\n` +
+    documents.map((x) => `• ${x}`).join("\n") +
+    (returnTo ? `\n\nKisha ipeleke *${returnTo}* kabla ya tarehe ya mwisho.` : "") +
+    `\n\nNamba yako ya Faida: *${refCode}*`,
+
+  officialFormFailed: () =>
+    `Samahani, sikuweza kuambatisha fomu iliyojazwa sasa hivi. Tafadhali anza ombi hili tena baada ya muda mfupi.`,
+
+  formKept: (days) => `🗂️ Nitahifadhi nakala kwa siku ${days} ikiwa utaipoteza: jibu *FOMU YANGU* wakati wowote kuipata tena.`,
+
+  applyPrefillOffer: (lines, remaining) =>
+    `Tayari nina maelezo haya kutoka awali:\n\n${lines.map((l) => `• ${l}`).join("\n")}\n\n` +
+    `Jibu *NDIO* kuyatumia` +
+    (remaining > 0 ? ` (kisha maswali ${remaining} mapya tu)` : "") +
+    `, au *HAPANA* kujibu yote upya.`,
+
+  applyPrefillAsk: () => `Tafadhali jibu *NDIO* kutumia maelezo yako yaliyohifadhiwa, au *HAPANA* kujibu kila swali upya.`,
+
+  applyPrefillUsed: (count) => `Tayari: nimejaza majibu ${count} kutoka awali.`,
+
+  applyResumed: (benefitName, count) =>
+    `Tunaendelea na maombi yako ya *${benefitName}* ulipoachia (majibu ${count} yamehifadhiwa). Andika *BACK* kubadilisha la mwisho.`,
+
+  applyLooksLikeQuestion: () =>
+    `Hilo linaonekana kama swali, kwa hivyo sijalihifadhi kama jibu lako. Andika *CANCEL* kusimamisha fomu na kuniuliza chochote, au jibu hili:`,
+
+  myFormSent: (title, savedAt, total) =>
+    `📄 Hii hapa tena fomu yako ya *${title}* (ilijazwa ${new Date(savedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" })}).` +
+    (total > 1 ? `\n\nUna fomu ${total} zilizohifadhiwa. Jibu *FOMU YANGU 2*, *FOMU YANGU 3*… kwa za zamani.` : ""),
+
+  myFormNone: (days) =>
+    `Sina fomu yoyote iliyohifadhiwa kwa ajili yako. Ninahifadhi fomu rasmi zilizojazwa kwa siku ${days} baada ya kuzikamilisha.`,
+
+  myFormMissing: (total) => `Una fomu ${total} zilizohifadhiwa. Jibu *FOMU YANGU* kwa ya hivi karibuni${total > 1 ? `, hadi *FOMU YANGU ${total}*` : ""}.`,
 
   applyCompleteFooter: () =>
     `━━━━━━━━━━━━━━━━━━━━\n\n` +

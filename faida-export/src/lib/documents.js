@@ -171,7 +171,7 @@ function generateReferenceCode(benefitId, userIdHashPart) {
   return `${prefix}-${mm}${dd}-${rand}${shortHash.slice(0, 2)}`;
 }
 
-function formatApplicationDocument(benefit, answers, templateId, lang, refCode) {
+function formatApplicationDocument(benefit, answers, templateId, lang, refCode, { inPerson = true } = {}) {
   const isSw = lang === "sw";
   const template = BENEFIT_FORM_MAP._templates[templateId] || BENEFIT_FORM_MAP._templates["loans-personal"];
   const fields = template.filter((f) => Object.keys(answers).includes(f.key) || answers[f.key] !== undefined);
@@ -222,9 +222,13 @@ function formatApplicationDocument(benefit, answers, templateId, lang, refCode) 
   body += isSw ? `Tarehe: ${dateFormatter.format(now)}\n\n` : `Date: ${dateFormatter.format(now)}\n\n`;
 
   body += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-  body += isSw
-    ? `📎 VIAMBISHI VYA KITOA KWENYE OFISI:\n\n`
-    : `📎 DOCUMENTS TO BRING TO THE OFFICE:\n\n`;
+  body += inPerson
+    ? isSw
+      ? `📎 NYARAKA ZA KUPELEKA OFISINI:\n\n`
+      : `📎 DOCUMENTS TO BRING TO THE OFFICE:\n\n`
+    : isSw
+      ? `📎 NYARAKA UTAKAZOHITAJI:\n\n`
+      : `📎 DOCUMENTS YOU'LL NEED:\n\n`;
   const docs = benefit.documents ? benefit.documents.split(", ") : [];
   for (const doc of docs) {
     body += `  ☐ ${doc.trim()}\n`;

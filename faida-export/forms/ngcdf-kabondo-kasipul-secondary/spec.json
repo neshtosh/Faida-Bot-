@@ -1,0 +1,854 @@
+{
+  "id": "ngcdf-kabondo-kasipul-secondary",
+  "title": "Kabondo Kasipul NG-CDF Secondary Schools Bursary Application Form",
+  "issuer": "Kabondo Kasipul NG-CDF",
+  "offerIds": [
+    "ngcdf-bursary"
+  ],
+  "scope": {
+    "constituency": "Kabondo Kasipul",
+    "level": "secondary"
+  },
+  "financialYear": "2024/2025",
+  "validUntil": "2025-06-30",
+  "source": {
+    "url": "https://kabondo-kasipul.ngcdf.go.ke/wp-content/uploads/2025/04/Kabondo-Kasipul-NG-CDF-Secondary-Bursary-Form.pdf",
+    "fetchedAt": "2026-10-23",
+    "sha256": "4c46a9b9ca136d59a6137804ab5240a11ba7903c04bc08ae36119231d70dbd6b"
+  },
+  "returnTo": {
+    "en": "Kabondo Kasipul NG-CDF office",
+    "sw": "ofisi ya NG-CDF Kabondo Kasipul"
+  },
+  "questions": [
+    {
+      "key": "studentName",
+      "type": "text",
+      "label": {
+        "en": "What is the student's full name (as on school records)?",
+        "sw": "Jina kamili la mwanafunzi ni lipi (kama kwenye rekodi za shule)?"
+      }
+    },
+    {
+      "key": "gender",
+      "type": "choice",
+      "options": [
+        "male",
+        "female"
+      ],
+      "label": {
+        "en": "Is the student male or female?",
+        "sw": "Mwanafunzi ni wa kiume au wa kike?"
+      }
+    },
+    {
+      "key": "dateOfBirth",
+      "type": "date",
+      "optional": true,
+      "label": {
+        "en": "Student's date of birth? (e.g. 14/03/2010)",
+        "sw": "Tarehe ya kuzaliwa ya mwanafunzi? (mfano 14/03/2010)"
+      }
+    },
+    {
+      "key": "schoolName",
+      "type": "text",
+      "label": {
+        "en": "Which secondary school does the student attend?",
+        "sw": "Mwanafunzi anasoma shule gani ya sekondari?"
+      }
+    },
+    {
+      "key": "admissionNumber",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Admission number at the school?",
+        "sw": "Namba ya usajili shuleni (admission number)?"
+      }
+    },
+    {
+      "key": "yearOfStudy",
+      "type": "choice",
+      "options": [
+        "Form 1",
+        "Form 2",
+        "Form 3",
+        "Form 4"
+      ],
+      "label": {
+        "en": "Which form is the student in? (Form 1 to 4)",
+        "sw": "Mwanafunzi yuko kidato gani? (1 hadi 4)"
+      }
+    },
+    {
+      "key": "schoolCategory",
+      "type": "choice",
+      "options": [
+        "national",
+        "extra county",
+        "county",
+        "private"
+      ],
+      "label": {
+        "en": "What type of school is it: national, extra-county, county or private?",
+        "sw": "Ni shule ya aina gani: ya kitaifa, extra-county, ya kaunti au ya kibinafsi?"
+      }
+    },
+    {
+      "key": "nemisNumber",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Student's NEMIS / UPI number, if you have it?",
+        "sw": "Namba ya NEMIS / UPI ya mwanafunzi, kama unayo?"
+      }
+    },
+    {
+      "key": "schoolCode",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "School code, if you know it?",
+        "sw": "Code ya shule, kama unaijua?"
+      }
+    },
+    {
+      "key": "totalFees",
+      "type": "money",
+      "label": {
+        "en": "Total fees for the year (Ksh)?",
+        "sw": "Jumla ya karo kwa mwaka (Ksh)?"
+      }
+    },
+    {
+      "key": "feesPaid",
+      "type": "money",
+      "label": {
+        "en": "How much has been paid, or can you raise (Ksh)?",
+        "sw": "Kiasi kilicholipwa, au unachoweza kupata (Ksh)?"
+      }
+    },
+    {
+      "key": "subCounty",
+      "type": "text",
+      "label": {
+        "en": "Which sub-county does the family live in?",
+        "sw": "Familia inaishi kaunti ndogo (sub-county) gani?"
+      }
+    },
+    {
+      "key": "ward",
+      "type": "text",
+      "label": {
+        "en": "Which ward?",
+        "sw": "Wadi gani?"
+      }
+    },
+    {
+      "key": "location",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Location?",
+        "sw": "Lokesheni?"
+      }
+    },
+    {
+      "key": "subLocation",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Sub-location?",
+        "sw": "Lokesheni ndogo?"
+      }
+    },
+    {
+      "key": "village",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Village or estate?",
+        "sw": "Kijiji au mtaa?"
+      }
+    },
+    {
+      "key": "parentName",
+      "type": "text",
+      "label": {
+        "en": "Full name of the parent or guardian applying?",
+        "sw": "Jina kamili la mzazi au mlezi anayeomba?"
+      }
+    },
+    {
+      "key": "parentId",
+      "type": "kenyanId",
+      "label": {
+        "en": "Parent/guardian's National ID number?",
+        "sw": "Namba ya kitambulisho cha mzazi/mlezi?"
+      }
+    },
+    {
+      "key": "parentPhone",
+      "type": "phone",
+      "label": {
+        "en": "Parent/guardian's phone number?",
+        "sw": "Namba ya simu ya mzazi/mlezi?"
+      }
+    },
+    {
+      "key": "fatherName",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Father's full name?",
+        "sw": "Jina kamili la baba?"
+      }
+    },
+    {
+      "key": "fatherAlive",
+      "type": "choice",
+      "options": [
+        "alive",
+        "dead"
+      ],
+      "optional": true,
+      "label": {
+        "en": "Is the father alive or deceased?",
+        "sw": "Baba yu hai au amefariki?"
+      }
+    },
+    {
+      "key": "motherName",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Mother's full name?",
+        "sw": "Jina kamili la mama?"
+      }
+    },
+    {
+      "key": "motherAlive",
+      "type": "choice",
+      "options": [
+        "alive",
+        "dead"
+      ],
+      "optional": true,
+      "label": {
+        "en": "Is the mother alive or deceased?",
+        "sw": "Mama yu hai au amefariki?"
+      }
+    },
+    {
+      "key": "guardianName",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Guardian or sponsor's name, if not a parent?",
+        "sw": "Jina la mlezi au mfadhili, kama si mzazi?"
+      }
+    },
+    {
+      "key": "guardianRelation",
+      "type": "text",
+      "optional": true,
+      "askIf": "guardianName",
+      "label": {
+        "en": "How is the guardian related to the student?",
+        "sw": "Mlezi ana uhusiano gani na mwanafunzi?"
+      }
+    },
+    {
+      "key": "guardianOccupation",
+      "type": "text",
+      "optional": true,
+      "askIf": "guardianName",
+      "label": {
+        "en": "Guardian's occupation?",
+        "sw": "Kazi ya mlezi?"
+      }
+    },
+    {
+      "key": "disability",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Does the student have a disability? If yes, which (e.g. blind, deaf, physical)?",
+        "sw": "Mwanafunzi ana ulemavu? Kama ndiyo, upi (mf. kipofu, kiziwi, wa mwili)?"
+      },
+      "noneIf": [
+        "no",
+        "hapana",
+        "none",
+        "hakuna",
+        "nope"
+      ]
+    },
+    {
+      "key": "poorHousehold",
+      "type": "choice",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "label": {
+        "en": "Is the student from a poor household? (yes / no)",
+        "sw": "Mwanafunzi anatoka familia maskini? (ndiyo / hapana)"
+      }
+    },
+    {
+      "key": "paidBy",
+      "type": "choice",
+      "options": [
+        "parent",
+        "guardian",
+        "sponsor"
+      ],
+      "label": {
+        "en": "Who has been paying the school fees: parent, guardian or sponsor?",
+        "sw": "Nani amekuwa akilipa karo: mzazi, mlezi au mfadhili?"
+      }
+    },
+    {
+      "key": "siblingsCount",
+      "type": "number",
+      "optional": true,
+      "label": {
+        "en": "How many brothers and sisters does the student have?",
+        "sw": "Mwanafunzi ana kaka na dada wangapi?"
+      }
+    },
+    {
+      "key": "siblingsSecondary",
+      "type": "number",
+      "optional": true,
+      "label": {
+        "en": "How many of them are in secondary school?",
+        "sw": "Wangapi wako sekondari?"
+      }
+    },
+    {
+      "key": "siblingsPostSecondary",
+      "type": "number",
+      "optional": true,
+      "label": {
+        "en": "How many are in college or university?",
+        "sw": "Wangapi wako chuo au chuo kikuu?"
+      }
+    },
+    {
+      "key": "prevNgcdf",
+      "type": "choice",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "label": {
+        "en": "Has the student received an NG-CDF bursary before? (yes / no)",
+        "sw": "Mwanafunzi amewahi kupata bursary ya NG-CDF? (ndiyo / hapana)"
+      }
+    },
+    {
+      "key": "prevNgcdfAmount",
+      "type": "money",
+      "optional": true,
+      "askIf": "prevNgcdf=yes",
+      "label": {
+        "en": "How much was it (Ksh)?",
+        "sw": "Ilikuwa kiasi gani (Ksh)?"
+      }
+    },
+    {
+      "key": "prevNgcdfYear",
+      "type": "text",
+      "optional": true,
+      "askIf": "prevNgcdf=yes",
+      "label": {
+        "en": "Which year?",
+        "sw": "Mwaka gani?"
+      }
+    },
+    {
+      "key": "incomeFather",
+      "type": "money",
+      "optional": true,
+      "label": {
+        "en": "Father's total income in the last 12 months (Ksh)? Type 0 if none.",
+        "sw": "Mapato ya baba kwa miezi 12 iliyopita (Ksh)? Andika 0 kama hakuna."
+      }
+    },
+    {
+      "key": "incomeMother",
+      "type": "money",
+      "optional": true,
+      "label": {
+        "en": "Mother's total income in the last 12 months (Ksh)?",
+        "sw": "Mapato ya mama kwa miezi 12 iliyopita (Ksh)?"
+      }
+    },
+    {
+      "key": "incomeGuardian",
+      "type": "money",
+      "optional": true,
+      "askIf": "guardianName",
+      "label": {
+        "en": "Guardian's total income in the last 12 months (Ksh)?",
+        "sw": "Mapato ya mlezi kwa miezi 12 iliyopita (Ksh)?"
+      }
+    }
+  ],
+  "computed": {
+    "balance": "totalFees - feesPaid"
+  },
+  "placements": [
+    {
+      "page": 1,
+      "x": 190,
+      "y": 333,
+      "key": "totalFees",
+      "maxWidth": 66,
+      "format": "money"
+    },
+    {
+      "page": 1,
+      "x": 366,
+      "y": 333,
+      "key": "feesPaid",
+      "maxWidth": 78,
+      "format": "money"
+    },
+    {
+      "page": 1,
+      "x": 493,
+      "y": 333,
+      "key": "balance",
+      "maxWidth": 80,
+      "format": "money"
+    },
+    {
+      "page": 1,
+      "x": 156,
+      "y": 187,
+      "key": "studentName",
+      "maxWidth": 232
+    },
+    {
+      "page": 1,
+      "x": 497,
+      "y": 187,
+      "key": "yearOfStudy",
+      "maxWidth": 80
+    },
+    {
+      "page": 1,
+      "x": 136,
+      "y": 164,
+      "key": "subCounty",
+      "maxWidth": 170
+    },
+    {
+      "page": 1,
+      "x": 97,
+      "y": 141,
+      "key": "ward",
+      "maxWidth": 210
+    },
+    {
+      "page": 1,
+      "x": 391,
+      "y": 141,
+      "key": "location",
+      "maxWidth": 185
+    },
+    {
+      "page": 1,
+      "x": 160,
+      "y": 117,
+      "key": "subLocation",
+      "maxWidth": 146
+    },
+    {
+      "page": 1,
+      "x": 448,
+      "y": 117,
+      "key": "village",
+      "maxWidth": 126
+    },
+    {
+      "page": 1,
+      "x": 216,
+      "y": 94,
+      "key": "parentName",
+      "maxWidth": 354
+    },
+    {
+      "page": 1,
+      "x": 120,
+      "y": 71,
+      "key": "parentPhone",
+      "maxWidth": 200
+    },
+    {
+      "page": 1,
+      "x": 371,
+      "y": 71,
+      "key": "parentId",
+      "maxWidth": 200
+    },
+    {
+      "page": 2,
+      "x": 152,
+      "y": 714,
+      "key": "studentName",
+      "maxWidth": 250
+    },
+    {
+      "page": 2,
+      "x": 468,
+      "y": 714,
+      "key": "admissionNumber",
+      "maxWidth": 105
+    },
+    {
+      "page": 2,
+      "x": 134,
+      "y": 690,
+      "tick": {
+        "key": "gender",
+        "equals": "male"
+      }
+    },
+    {
+      "page": 2,
+      "x": 226,
+      "y": 690,
+      "tick": {
+        "key": "gender",
+        "equals": "female"
+      }
+    },
+    {
+      "page": 2,
+      "x": 423,
+      "y": 690,
+      "key": "dateOfBirth",
+      "maxWidth": 150
+    },
+    {
+      "page": 2,
+      "x": 198,
+      "y": 667,
+      "key": "schoolName",
+      "maxWidth": 226
+    },
+    {
+      "page": 2,
+      "x": 504,
+      "y": 667,
+      "key": "schoolCode",
+      "maxWidth": 72
+    },
+    {
+      "page": 2,
+      "x": 196,
+      "y": 649,
+      "key": "nemisNumber",
+      "maxWidth": 182
+    },
+    {
+      "page": 2,
+      "x": 155,
+      "y": 602,
+      "key": "totalFees",
+      "maxWidth": 96,
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 362,
+      "y": 602,
+      "key": "feesPaid",
+      "maxWidth": 85,
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 496,
+      "y": 602,
+      "key": "balance",
+      "maxWidth": 80,
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 205,
+      "y": 525,
+      "tick": {
+        "key": "schoolCategory",
+        "equals": "national"
+      }
+    },
+    {
+      "page": 2,
+      "x": 296,
+      "y": 525,
+      "tick": {
+        "key": "schoolCategory",
+        "equals": "extra county"
+      }
+    },
+    {
+      "page": 2,
+      "x": 409,
+      "y": 525,
+      "tick": {
+        "key": "schoolCategory",
+        "equals": "county"
+      }
+    },
+    {
+      "page": 2,
+      "x": 492,
+      "y": 525,
+      "tick": {
+        "key": "schoolCategory",
+        "equals": "private"
+      }
+    },
+    {
+      "page": 2,
+      "x": 153,
+      "y": 302,
+      "key": "fatherName",
+      "maxWidth": 286
+    },
+    {
+      "page": 2,
+      "x": 516,
+      "y": 302,
+      "key": "fatherAlive",
+      "maxWidth": 60,
+      "format": "title"
+    },
+    {
+      "page": 2,
+      "x": 160,
+      "y": 284,
+      "key": "motherName",
+      "maxWidth": 288
+    },
+    {
+      "page": 2,
+      "x": 521,
+      "y": 284,
+      "key": "motherAlive",
+      "maxWidth": 60,
+      "format": "title"
+    },
+    {
+      "page": 2,
+      "x": 215,
+      "y": 266,
+      "key": "guardianName",
+      "maxWidth": 118
+    },
+    {
+      "page": 2,
+      "x": 474,
+      "y": 266,
+      "key": "guardianOccupation",
+      "maxWidth": 105
+    },
+    {
+      "page": 2,
+      "x": 190,
+      "y": 248,
+      "key": "guardianRelation",
+      "maxWidth": 146
+    },
+    {
+      "page": 2,
+      "x": 447,
+      "y": 230,
+      "key": "disability",
+      "maxWidth": 130,
+      "default": "None"
+    },
+    {
+      "page": 2,
+      "x": 232,
+      "y": 212,
+      "tick": {
+        "key": "poorHousehold",
+        "equals": "yes"
+      }
+    },
+    {
+      "page": 2,
+      "x": 302,
+      "y": 212,
+      "tick": {
+        "key": "poorHousehold",
+        "equals": "no"
+      }
+    },
+    {
+      "page": 2,
+      "x": 362,
+      "y": 195,
+      "tick": {
+        "key": "paidBy",
+        "equals": "parent"
+      }
+    },
+    {
+      "page": 2,
+      "x": 427,
+      "y": 195,
+      "tick": {
+        "key": "paidBy",
+        "equals": "guardian"
+      }
+    },
+    {
+      "page": 2,
+      "x": 552,
+      "y": 195,
+      "tick": {
+        "key": "paidBy",
+        "equals": "sponsor"
+      }
+    },
+    {
+      "page": 2,
+      "x": 311,
+      "y": 162,
+      "key": "siblingsCount",
+      "maxWidth": 60
+    },
+    {
+      "page": 2,
+      "x": 446,
+      "y": 149,
+      "key": "siblingsSecondary",
+      "maxWidth": 26
+    },
+    {
+      "page": 2,
+      "x": 448,
+      "y": 125,
+      "key": "siblingsPostSecondary",
+      "maxWidth": 26
+    },
+    {
+      "page": 2,
+      "x": 247,
+      "y": 93,
+      "key": "prevNgcdf",
+      "maxWidth": 26,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 349,
+      "y": 92,
+      "key": "prevNgcdfAmount",
+      "maxWidth": 54,
+      "format": "money"
+    },
+    {
+      "page": 2,
+      "x": 479,
+      "y": 92,
+      "key": "prevNgcdfYear",
+      "maxWidth": 54
+    },
+    {
+      "page": 3,
+      "x": 190,
+      "y": 462,
+      "key": "incomeFather",
+      "maxWidth": 42,
+      "format": "money",
+      "size": 8
+    },
+    {
+      "page": 3,
+      "x": 238,
+      "y": 462,
+      "key": "incomeMother",
+      "maxWidth": 50,
+      "format": "money",
+      "size": 8
+    },
+    {
+      "page": 3,
+      "x": 420,
+      "y": 462,
+      "key": "incomeGuardian",
+      "maxWidth": 160,
+      "format": "money",
+      "size": 8
+    },
+    {
+      "page": 3,
+      "x": 75,
+      "y": 183,
+      "key": "studentName",
+      "maxWidth": 165
+    },
+    {
+      "page": 3,
+      "x": 93,
+      "y": 77,
+      "key": "parentName",
+      "maxWidth": 160,
+      "size": 10
+    }
+  ],
+  "leaveBlank": [
+    {
+      "en": "Sign Part G (student and parent/guardian declarations).",
+      "sw": "Sahihi Sehemu G (tamko la mwanafunzi na la mzazi/mlezi)."
+    },
+    {
+      "en": "Area chief, assistant chief or religious leader: comment, sign and stamp Part F.",
+      "sw": "Chifu, chifu msaidizi au kiongozi wa dini: atoe maoni, asaini na kugonga muhuri Sehemu F."
+    },
+    {
+      "en": "School principal: complete, sign and stamp Part H.",
+      "sw": "Mkuu wa shule: ajaze, asaini na kugonga muhuri Sehemu H."
+    },
+    {
+      "en": "Form 1 students only: former primary head teacher fills Part B3.",
+      "sw": "Kidato cha 1 pekee: mwalimu mkuu wa shule ya msingi ajaze Sehemu B3."
+    },
+    {
+      "en": "Siblings' table (Part D), if they are in school.",
+      "sw": "Jedwali la ndugu (Sehemu D), kama wako shuleni."
+    }
+  ],
+  "documents": [
+    {
+      "en": "Copies of parent/guardian ID and voter's card",
+      "sw": "Nakala za kitambulisho na kadi ya mpiga kura ya mzazi/mlezi"
+    },
+    {
+      "en": "Copy of the student's current report form",
+      "sw": "Nakala ya ripoti ya sasa ya mwanafunzi"
+    },
+    {
+      "en": "If a parent has died: burial permit or death certificate",
+      "sw": "Kama mzazi amefariki: kibali cha mazishi au cheti cha kifo"
+    },
+    {
+      "en": "If the student has a disability: supporting letter or document",
+      "sw": "Kama mwanafunzi ana ulemavu: barua au hati ya kuthibitisha"
+    },
+    {
+      "en": "Form 1 only: admission letter and primary school leaving certificate",
+      "sw": "Kidato cha 1 pekee: barua ya kujiunga na cheti cha kumaliza shule ya msingi"
+    }
+  ]
+}

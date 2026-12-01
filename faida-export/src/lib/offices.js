@@ -86,6 +86,14 @@ function findNearestOffice(benefitId, county, locationText) {
 }
 
 /**
+ * Returns the office for this specific benefit, or null when it has none
+ * (online or phone-only offers shouldn't send people to a generic office).
+ */
+function getBenefitOffice(benefitId) {
+  return BENEFIT_OFFICES[benefitId] || null;
+}
+
+/**
  * Normalizes county name for lookup.
  */
 function normalizeCounty(county) {
@@ -130,4 +138,22 @@ function formatOfficeMessage(result, benefitName, lang) {
   );
 }
 
-module.exports = { findNearestOffice, formatOfficeMessage, normalizeCounty };
+/**
+ * Offers applied for in person at a local office that isn't a single fixed
+ * address (so not in BENEFIT_OFFICES): where the user takes their answers.
+ */
+const IN_PERSON_PLACES = {
+  "ward-sme-grant": { en: "your Ward Administrator's office", sw: "ofisi ya Msimamizi wa Wadi yako" },
+  "uwezo-fund": { en: "your Sub-County Social Development office (as a registered group)", sw: "ofisi ya Maendeleo ya Jamii ya kaunti ndogo yako (kama kikundi kilichosajiliwa)" },
+  "lsk-legal-aid": { en: "the LSK office in your county town", sw: "ofisi ya LSK katika mji wa kaunti yako" },
+  "judiciary-legal-aid": { en: "the Legal Aid desk at your nearest court", sw: "dawati la Msaada wa Kisheria katika mahakama iliyo karibu nawe" },
+  "county-youth-funds": { en: "your county's trade or enterprise office", sw: "ofisi ya biashara ya kaunti yako" },
+};
+
+/** Where to hand in an in-person application, in the user's language, or null. */
+function getInPersonPlace(benefitId, lang = "en") {
+  const place = IN_PERSON_PLACES[benefitId];
+  return place ? place[lang] || place.en : null;
+}
+
+module.exports = { findNearestOffice, formatOfficeMessage, normalizeCounty, getBenefitOffice, getInPersonPlace };

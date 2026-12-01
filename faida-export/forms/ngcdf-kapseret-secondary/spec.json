@@ -1,0 +1,613 @@
+{
+  "id": "ngcdf-kapseret-secondary",
+  "title": "NG-CDF Kapseret Bursary Application Form for Students in Secondary Schools",
+  "issuer": "National Government Constituencies Development Fund (NG-CDF) Kapseret",
+  "offerIds": [
+    "ngcdf-bursary"
+  ],
+  "scope": {
+    "constituency": "Kapseret"
+  },
+  "financialYear": "2025/2026",
+  "validUntil": "2026-02-13",
+  "source": {
+    "url": "https://kapseret.ngcdf.go.ke/wp-content/uploads/2026/05/BURSARY-APPLICATION-FORM-1.pdf",
+    "fetchedAt": "2026-10-23",
+    "sha256": "95f360da1e9af1913bea74e0511b983bee05ae1a6bbb9b5bc8767477349cf584"
+  },
+  "returnTo": {
+    "en": "NG-CDF Kapseret office (Outspan)",
+    "sw": "ofisi ya NG-CDF Kapseret (Outspan)"
+  },
+  "questions": [
+    {
+      "key": "studentName",
+      "type": "text",
+      "label": {
+        "en": "What is the student's full name, as it appears in official documents?",
+        "sw": "Jina kamili la mwanafunzi ni gani, kama linavyoonekana kwenye stakabadhi rasmi?"
+      }
+    },
+    {
+      "key": "gender",
+      "type": "choice",
+      "label": {
+        "en": "Is the student male or female?",
+        "sw": "Mwanafunzi ni wa kiume au wa kike?"
+      },
+      "options": [
+        "male",
+        "female"
+      ]
+    },
+    {
+      "key": "dateOfBirth",
+      "type": "date",
+      "label": {
+        "en": "What is the student's date of birth?",
+        "sw": "Mwanafunzi alizaliwa tarehe ngapi?"
+      }
+    },
+    {
+      "key": "schoolName",
+      "type": "text",
+      "label": {
+        "en": "What is the name of the school?",
+        "sw": "Shule inaitwa nini?"
+      }
+    },
+    {
+      "key": "admissionNumber",
+      "type": "text",
+      "label": {
+        "en": "What is the student's admission number?",
+        "sw": "Nambari ya usajili (Adm. No) ya mwanafunzi ni ipi?"
+      }
+    },
+    {
+      "key": "yearOfStudy",
+      "type": "text",
+      "label": {
+        "en": "Which class/form is the student in (e.g. Form 2)?",
+        "sw": "Mwanafunzi yuko darasa/kidato gani (mfano Kidato cha 2)?"
+      }
+    },
+    {
+      "key": "expectedCompletionYear",
+      "type": "number",
+      "label": {
+        "en": "In what year is the student expected to complete school?",
+        "sw": "Mwanafunzi anatarajiwa kumaliza shule mwaka gani?"
+      }
+    },
+    {
+      "key": "parentPhone",
+      "type": "phone",
+      "label": {
+        "en": "What is your mobile phone number?",
+        "sw": "Nambari yako ya simu ni ipi?"
+      }
+    },
+    {
+      "key": "location",
+      "type": "text",
+      "label": {
+        "en": "Which location do you live in?",
+        "sw": "Unaishi katika eneo (location) gani?"
+      }
+    },
+    {
+      "key": "subLocation",
+      "type": "text",
+      "label": {
+        "en": "Which sub-location do you live in?",
+        "sw": "Unaishi katika kata ndogo (sub-location) gani?"
+      }
+    },
+    {
+      "key": "ward",
+      "type": "text",
+      "label": {
+        "en": "Which ward do you live in?",
+        "sw": "Unaishi katika wadi gani?"
+      }
+    },
+    {
+      "key": "schoolPostalAddress",
+      "type": "text",
+      "label": {
+        "en": "What is the school's postal address? (skip if you don't know)",
+        "sw": "Anwani ya posta ya shule ni ipi? (ruka kama hujui)"
+      },
+      "optional": true
+    },
+    {
+      "key": "schoolPhone",
+      "type": "phone",
+      "label": {
+        "en": "What is the school's phone number? (skip if you don't know)",
+        "sw": "Nambari ya simu ya shule ni ipi? (ruka kama hujui)"
+      },
+      "optional": true
+    },
+    {
+      "key": "amountApplied",
+      "type": "money",
+      "label": {
+        "en": "How much bursary are you applying for (Kshs)?",
+        "sw": "Unaomba bursary ya kiasi gani (Ksh)?"
+      }
+    },
+    {
+      "key": "familyStatus",
+      "type": "choice",
+      "label": {
+        "en": "What is the student's family status: total orphan, single parent, both parents alive, or other?",
+        "sw": "Hali ya familia ya mwanafunzi ni ipi: yatima kamili, mzazi mmoja, wazazi wote wako hai, au nyingine?"
+      },
+      "options": [
+        "totalOrphan",
+        "singleParent",
+        "bothParentsAlive",
+        "other"
+      ]
+    },
+    {
+      "key": "otherFamilyStatus",
+      "type": "text",
+      "label": {
+        "en": "Please describe the family status.",
+        "sw": "Tafadhali eleza hali ya familia."
+      },
+      "askIf": "familyStatus=other"
+    },
+    {
+      "key": "siblingsCount",
+      "type": "number",
+      "label": {
+        "en": "How many living siblings does the student have?",
+        "sw": "Mwanafunzi ana ndugu wangapi walio hai?"
+      }
+    },
+    {
+      "key": "fatherName",
+      "type": "text",
+      "label": {
+        "en": "Father's full name (skip if not applicable)",
+        "sw": "Jina kamili la baba (ruka kama halihusiani)"
+      },
+      "optional": true
+    },
+    {
+      "key": "fatherAddress",
+      "type": "text",
+      "label": {
+        "en": "Father's address",
+        "sw": "Anwani ya baba"
+      },
+      "optional": true,
+      "askIf": "fatherName"
+    },
+    {
+      "key": "fatherPhone",
+      "type": "phone",
+      "label": {
+        "en": "Father's phone number",
+        "sw": "Nambari ya simu ya baba"
+      },
+      "optional": true,
+      "askIf": "fatherName"
+    },
+    {
+      "key": "fatherOccupation",
+      "type": "text",
+      "label": {
+        "en": "Father's occupation",
+        "sw": "Kazi ya baba"
+      },
+      "optional": true,
+      "askIf": "fatherName"
+    },
+    {
+      "key": "motherName",
+      "type": "text",
+      "label": {
+        "en": "Mother's full name (skip if not applicable)",
+        "sw": "Jina kamili la mama (ruka kama halihusiani)"
+      },
+      "optional": true
+    },
+    {
+      "key": "motherAddress",
+      "type": "text",
+      "label": {
+        "en": "Mother's address",
+        "sw": "Anwani ya mama"
+      },
+      "optional": true,
+      "askIf": "motherName"
+    },
+    {
+      "key": "motherPhone",
+      "type": "phone",
+      "label": {
+        "en": "Mother's phone number",
+        "sw": "Nambari ya simu ya mama"
+      },
+      "optional": true,
+      "askIf": "motherName"
+    },
+    {
+      "key": "motherOccupation",
+      "type": "text",
+      "label": {
+        "en": "Mother's occupation",
+        "sw": "Kazi ya mama"
+      },
+      "optional": true,
+      "askIf": "motherName"
+    },
+    {
+      "key": "guardianName",
+      "type": "text",
+      "label": {
+        "en": "Guardian's full name (skip if no guardian)",
+        "sw": "Jina kamili la mlezi (ruka kama hakuna mlezi)"
+      },
+      "optional": true
+    },
+    {
+      "key": "guardianAddress",
+      "type": "text",
+      "label": {
+        "en": "Guardian's address",
+        "sw": "Anwani ya mlezi"
+      },
+      "optional": true,
+      "askIf": "guardianName"
+    },
+    {
+      "key": "guardianPhone",
+      "type": "phone",
+      "label": {
+        "en": "Guardian's phone number",
+        "sw": "Nambari ya simu ya mlezi"
+      },
+      "optional": true,
+      "askIf": "guardianName"
+    },
+    {
+      "key": "guardianOccupation",
+      "type": "text",
+      "label": {
+        "en": "Guardian's occupation",
+        "sw": "Kazi ya mlezi"
+      },
+      "optional": true,
+      "askIf": "guardianName"
+    },
+    {
+      "key": "parentName",
+      "type": "text",
+      "label": {
+        "en": "What is the full name of the parent/guardian making this declaration?",
+        "sw": "Jina kamili la mzazi/mlezi anayetoa tamko hili ni gani?"
+      }
+    }
+  ],
+  "computed": {},
+  "placements": [
+    {
+      "page": 1,
+      "x": 298,
+      "y": 455,
+      "key": "studentName",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 429,
+      "key": "gender",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 409,
+      "key": "dateOfBirth",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 389,
+      "key": "schoolName",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 367,
+      "key": "admissionNumber",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 345,
+      "key": "yearOfStudy",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 332,
+      "key": "expectedCompletionYear",
+      "maxWidth": 275
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 319,
+      "key": "parentPhone",
+      "maxWidth": 275
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 306,
+      "key": "location",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 293,
+      "key": "subLocation",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 280,
+      "key": "ward",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 266,
+      "key": "schoolPostalAddress",
+      "maxWidth": 275,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 253,
+      "key": "schoolPhone",
+      "maxWidth": 275
+    },
+    {
+      "page": 1,
+      "x": 298,
+      "y": 240,
+      "key": "amountApplied",
+      "maxWidth": 275,
+      "format": "money"
+    },
+    {
+      "page": 1,
+      "x": 275,
+      "y": 163,
+      "tick": {
+        "key": "familyStatus",
+        "equals": "totalOrphan"
+      }
+    },
+    {
+      "page": 1,
+      "x": 275,
+      "y": 148,
+      "tick": {
+        "key": "familyStatus",
+        "equals": "singleParent"
+      }
+    },
+    {
+      "page": 1,
+      "x": 275,
+      "y": 133,
+      "tick": {
+        "key": "familyStatus",
+        "equals": "bothParentsAlive"
+      }
+    },
+    {
+      "page": 1,
+      "x": 275,
+      "y": 118,
+      "key": "otherFamilyStatus",
+      "maxWidth": 260,
+      "format": "upper"
+    },
+    {
+      "page": 1,
+      "x": 275,
+      "y": 103,
+      "key": "siblingsCount",
+      "maxWidth": 260
+    },
+    {
+      "page": 2,
+      "x": 141,
+      "y": 640,
+      "key": "fatherName",
+      "maxWidth": 196,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 382,
+      "y": 640,
+      "key": "fatherAddress",
+      "maxWidth": 124,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 143,
+      "y": 626,
+      "key": "fatherPhone",
+      "maxWidth": 135
+    },
+    {
+      "page": 2,
+      "x": 341,
+      "y": 626,
+      "key": "fatherOccupation",
+      "maxWidth": 160,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 146.5,
+      "y": 611,
+      "key": "motherName",
+      "maxWidth": 186,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 378,
+      "y": 611,
+      "key": "motherAddress",
+      "maxWidth": 118,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 143,
+      "y": 597,
+      "key": "motherPhone",
+      "maxWidth": 140
+    },
+    {
+      "page": 2,
+      "x": 348.6,
+      "y": 597,
+      "key": "motherOccupation",
+      "maxWidth": 150,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 141,
+      "y": 567,
+      "key": "guardianName",
+      "maxWidth": 196,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 382,
+      "y": 567,
+      "key": "guardianAddress",
+      "maxWidth": 124,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 143,
+      "y": 553,
+      "key": "guardianPhone",
+      "maxWidth": 175
+    },
+    {
+      "page": 2,
+      "x": 377,
+      "y": 553,
+      "key": "guardianOccupation",
+      "maxWidth": 128,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 183,
+      "y": 448,
+      "key": "studentName",
+      "maxWidth": 160,
+      "format": "upper"
+    },
+    {
+      "page": 2,
+      "x": 231.4,
+      "y": 332,
+      "key": "parentName",
+      "maxWidth": 160,
+      "format": "upper"
+    }
+  ],
+  "leaveBlank": [
+    {
+      "en": "Applicant's signature and date (page 2) – the applicant signs and dates by hand.",
+      "sw": "Sahihi na tarehe ya mwombaji (ukurasa 2) – mwombaji atatia sahihi na tarehe mwenyewe."
+    },
+    {
+      "en": "Parent's/Guardian's signature and date (page 2) – the parent/guardian signs and dates by hand.",
+      "sw": "Sahihi na tarehe ya mzazi/mlezi (ukurasa 2) – mzazi/mlezi atatia sahihi na tarehe mwenyewe."
+    },
+    {
+      "en": "Verified by Chief/Assistant Chief: name, location, recommendation, justification, signature, date and official stamp – completed by the area Chief/Assistant Chief.",
+      "sw": "Uthibitisho wa Chifu/Naibu Chifu: jina, eneo, pendekezo, sababu, sahihi, tarehe na muhuri – hujazwa na Chifu/Naibu Chifu wa eneo."
+    },
+    {
+      "en": "For Official Use Only (page 3): checks, recommendation, reason for non-approval, Chairman and Secretary signatures and dates – completed by the NG-CDF Bursary Committee.",
+      "sw": "Kwa Matumizi ya Ofisi Pekee (ukurasa 3): ukaguzi, pendekezo, sababu ya kutoidhinisha, sahihi na tarehe za Mwenyekiti na Katibu – hujazwa na Kamati ya Bursary ya NG-CDF."
+    }
+  ],
+  "documents": [
+    {
+      "en": "Student's report form",
+      "sw": "Fomu ya ripoti ya mwanafunzi"
+    },
+    {
+      "en": "Photocopy of Parent's/Guardian's National ID card",
+      "sw": "Nakala ya kitambulisho cha taifa cha mzazi/mlezi"
+    },
+    {
+      "en": "Photocopy of birth certificate",
+      "sw": "Nakala ya cheti cha kuzaliwa"
+    },
+    {
+      "en": "Photocopy of the school ID card",
+      "sw": "Nakala ya kitambulisho cha shule"
+    },
+    {
+      "en": "Parent(s) death certificate or burial permit (for orphans), with chief's verification letter",
+      "sw": "Cheti cha kifo au kibali cha mazishi cha mzazi/wazazi (kwa yatima), pamoja na barua ya uthibitisho ya chifu"
+    },
+    {
+      "en": "Current fees structure (compulsory for all applicants)",
+      "sw": "Muundo wa karo wa sasa (lazima kwa waombaji wote)"
+    },
+    {
+      "en": "School admission letter (compulsory)",
+      "sw": "Barua ya kujiunga na shule (lazima)"
+    },
+    {
+      "en": "Any other relevant supporting document (e.g. NCPWD card)",
+      "sw": "Stakabadhi nyingine husika za kuunga mkono (mfano kadi ya NCPWD)"
+    }
+  ]
+}

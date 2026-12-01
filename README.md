@@ -23,6 +23,7 @@ See [`docs/PRODUCT.md`](docs/PRODUCT.md) for the full product doc.
 
 - [`docs/PRODUCT.md`](docs/PRODUCT.md) — product vision, delegation model, roadmap
 - [`docs/OPPORTUNITY-MATRIX.md`](docs/OPPORTUNITY-MATRIX.md) — everything Faida can match and take up, and who offers it
+- [`docs/AGENT-ARCHITECTURE.md`](docs/AGENT-ARCHITECTURE.md) — state machine audit and the Claude agent design
 - [`docs/PILOT.md`](docs/PILOT.md) — pilot spec: one partner programme followed end to end, in WhatsApp and the organisation dashboard, on shared records
 - [`docs/landing/BRIEF.md`](docs/landing/BRIEF.md) — landing page design brief; [`README`](docs/landing/README.md) for run and deploy
 - [`docs/landing/COPY-REVIEW.md`](docs/landing/COPY-REVIEW.md) — copy and presentation review of the landing page, with proposed rewrites
