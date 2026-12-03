@@ -95,13 +95,13 @@ A separate workbook with the top prospects by score. For each one add:
 - **Timing or deadline.**
 - **A specific first action**, written as an instruction: who to contact, through which channel, asking for what, by when.
 
-Add a sheet of dated opportunities in deadline order. Deadlines drive the first week of the plan.
+Add a sheet of dated opportunities in deadline order. Label each date as **Confirmed** (published by the buyer), **Expected** (inferred from last year's cycle, not yet announced) or **Open now** (a live application page seen during research). Deadlines drive the first week of the plan.
 
 Also produce a contacts workbook and a decision-makers workbook, each with sources, so the person can check any name quickly.
 
 ## 7. Write the sales toolkit
 
-All templates use square-bracket placeholders and make no claim that is not true today.
+All templates use square-bracket placeholders and make no claim that is not true today. Check claims in both directions against the product itself (its pages, code or the owner's confirmation): never promise a feature that is not live, and never leave out one that is.
 
 - **Emails by buyer role:** a general introduction, one per main persona, one for procurement asking how to register as a supplier, one for small businesses, a follow-up, a final follow-up, a meeting request, and a proposal cover note. Each carries an opt-out line.
 - **Professional-network messages:** connection notes that fit the platform limit (300 characters on LinkedIn), a first message, one follow-up, a meeting request, and a note for contacts at organisations with an open request.
@@ -120,7 +120,32 @@ If timing is late for the full offer, lead with whatever can be delivered at sho
 - Produce the main visual in the formats the channels need, usually portrait 4:5, vertical 9:16 and landscape 16:9, with the same hierarchy on each: brand, campaign name, tagline, services, key differentiator, supporting line, call to action, contact.
 - If an image generator is available, generate options and pick the strongest. If not, design the visual as HTML and render it to PNG, and tell the person it is graphic artwork, not a photograph. Check each render by eye for overflow, overlapping elements and spelling.
 - Put only confirmed contact details on the visual. Never imply something the business does not offer.
+- **One creative per audience.** When the business serves several markets or buyer types, do not rely on one visual that speaks to everyone. Take the audience list from the business's own market structure (its website or product pages), split a market where the research shows buyers who buy for different reasons, and add channel audiences such as funders or partners where they matter. Give each audience its own poster in every format, with its own headline, problem, proof and call to action, all sharing the brand identity. Keep a combined visual only for the launch. Add a **Poster** column to the database and shortlist so each first message carries the right one.
 - Write: launch captions per channel, a broadcast message, a corporate email campaign, five content ideas, a long and a short video script, package descriptions, a short sales presentation outline, and a dated content calendar.
+- **Platform copy for each audience:** separate copy for LinkedIn (credibility, efficiency, accountability), Facebook (accessible, community-minded), Instagram (short, benefit-led), WhatsApp (conversational, easy to forward) and search ads (the words buyers type, within the platform's character limits, counted before delivery).
+
+### Copy standard and quality gate
+
+Write like a professional brand strategist and copywriter. Every piece of marketing copy must:
+
+1. Lead with a customer benefit or outcome, not a process or feature.
+2. Address a real problem the audience has, in the words the research found.
+3. Be clear, natural and confident: no clichés, filler, fragments or awkward phrasing.
+4. Vary its structure: no repeated headline patterns or sentences across a set of assets.
+5. Translate capabilities into business outcomes, and say why the offer beats the current manual way.
+6. Name the frustration removed or the outcome gained, in one line.
+7. End with a call to action that is an action, not a slogan, tailored to the audience: an outcome line plus a specific next step (for example "Pilot it on your 2027 round").
+
+**Never deliver the first draft as the final version.** For every creative and campaign message:
+
+1. **Draft** the copy, or take the copy the owner supplied as the draft.
+2. **Critique** it against the standard above, naming each weakness specifically.
+3. **Verify** every claim against what the product does today.
+4. **Revise** until each weakness is fixed. Fix weak lines; do not just flag them.
+5. **Final check:** would the target customer understand it at once? Does the headline make them read on? Is the value clear? Is there one message? Is the call to action right for the platform and audience?
+6. **Only then** place the copy in the creative and render it.
+
+Treat the owner's wording as a strong draft. Before changing it, ask what it is meant to convey: a word that looks repetitive may carry the positioning (for example "closer" meaning bridging an information gap). Propose the change and keep the original unless the owner agrees. Deliver a short copy review record (draft, critique, final, with one line per change) alongside the creatives.
 
 ## 9. Plan the execution
 
@@ -139,8 +164,8 @@ Use the person's structure if they give one. Otherwise:
   01_MARKET_RESEARCH/   lead database, shortlist, market findings, sources and limits
   02_CONTACTS/          business contacts, decision-makers
   03_SALES_MATERIALS/   emails, network messages, chat messages, proposal, quotation sheet, strategy
-  04_MARKETING/         campaign strategy, captions, scripts, content calendar
-  05_DESIGN/            visuals in each format
+  04_MARKETING/         campaign strategy, captions, scripts, content calendar, platform copy per audience, copy review record
+  05_DESIGN/            launch visual and one poster per audience, in each format
   06_EXECUTION/         action plan, follow-up tracker, performance tracker
 ```
 
@@ -154,6 +179,7 @@ Deliver the folder as a zip plus the shortlist, the database, the visuals and th
 - Every important fact has a source link and a date.
 - Tell the person to confirm tender dates and requirements on the buyer's own notice.
 - The database holds named professionals' business details. Say it should stay internal, be used only for relevant outreach, and honour opt-outs, in line with the data protection law of the country concerned.
+- Before saving any deliverable to a repository or shared location, check whether it is public. Never put the lead database, contact workbooks or named first messages anywhere public.
 - Adapt to the market: local tender portals, local messaging channels, currency, tax, and the documents suppliers there are normally asked for.
 
 ## Final report to the person
