@@ -10,6 +10,8 @@
  *     under the same name)
  *   - awaiting: what the bot waits for after sending it (undefined = leave
  *     the participant's current state alone, null = clear it)
+ *   - awaitingIfIdle: only set `awaiting` when the bot isn't already waiting
+ *     for something else from them (so a survey never interrupts an application)
  */
 
 const T = {
@@ -101,6 +103,25 @@ const T = {
     text: {
       en: (p) => `Update on ${p.reference}: ${p.outcome}\n\nHas this fixed it? Reply *YES* or *NOT YET*.`,
       sw: (p) => `Habari kuhusu ${p.reference}: ${p.outcome}\n\nJe, hili limetatua tatizo? Jibu *NDIYO* au *BADO*.`,
+    },
+  },
+  announcement: {
+    label: "Announcement",
+    params: ["partner", "title", "body"],
+    awaiting: undefined,
+    text: {
+      en: (p) => `${p.partner}: *${p.title}*\n\n${p.body}\n\nReply here if you have a question.`,
+      sw: (p) => `${p.partner}: *${p.title}*\n\n${p.body}\n\nJibu hapa kama una swali.`,
+    },
+  },
+  survey_invite: {
+    label: "Invitation to a poll, survey or consultation",
+    params: ["partner", "title", "count"],
+    awaiting: "survey_start",
+    awaitingIfIdle: true,
+    text: {
+      en: (p) => `${p.partner} would like your views: *${p.title}* (${p.count} ${Number(p.count) === 1 ? "question" : "questions"}).\n\nReply *START* to answer, or ignore this message to skip.`,
+      sw: (p) => `${p.partner} ingependa maoni yako: *${p.title}* (${Number(p.count) === 1 ? "swali 1" : `maswali ${p.count}`}).\n\nJibu *ANZA* kujibu, au puuza ujumbe huu kuruka.`,
     },
   },
   programme_closing: {

@@ -422,6 +422,56 @@ Deferred from §4–§5 to later phases: the explicit `pendingPrompt` /
 in the inbox, the eval set against the live API, and sensitive-field capture
 (the guided form still collects ID numbers, outside the model).
 
+### Phase 2: engagement, not just opportunities (built, December 2026)
+
+The agent was an opportunity matcher: every instruction assumed the person was
+looking for a grant, job or benefit. Faida is now an engagement platform: the
+agent helps organisations and the people they serve connect, communicate and
+take part, across markets (Kenya, Ghana, Uganda, Nigeria, refugee settings),
+and opportunity search is one of the things it does.
+
+**Prompt** (`src/agent/prompt.js`). Rewritten around the relationship. It
+describes the full product, but the agent may only do what its tools and the
+state allow: no imagined capabilities. Health programmes: no medical advice,
+emergencies sent to a facility. No money, vouchers or credit are moved. It replies
+in the language the person writes in. Opportunity search is described as Kenya-only,
+which is what it is today.
+
+**State** (`buildStateMessage`). Adds the mode and the person's engagement
+(`src/lib/engagement.js`):
+
+| In the state | Example |
+|---|---|
+| Organisation and programme, keyed P1 | "Youth Tailoring Course, run by Kijani Trust (ngo)" |
+| Relationship | applicant / selected / participant / past participant |
+| Sessions, keyed S1, in the organisation's time zone | "Week 1, Friday, 19 December 2026, 09:00 (tomorrow), planned; at Kolwa hall; bring: a notebook; their RSVP: not given" |
+| Cases | "Case FB-12345: concern, the team is working on it" |
+| Published information, keyed I1 (preview; full text by tool) | "Member benefits…" |
+| Open polls, surveys and consultations, keyed V1 | "poll \"Clinic hours\", 2 questions; not started" |
+| Available actions | The tools for this mode |
+
+Keys only resolve within the person's own records, so the agent can't act on
+anyone else's.
+
+**Tools added** (they write straight away, as confirmed steps): `rsvp_session`,
+`contact_team` (concern, question or safeguarding), `add_to_case`,
+`send_feedback`, `read_info`, `start_survey`, `leave_programme` (sends a YES
+question; leaving itself stays in code).
+
+**Modes.** *Programme-only*: a person an organisation signed up, who hasn't
+joined Faida's own service. Only the programme tools are offered, nothing is
+saved to their Faida profile, and FAIDA / JIUNGE takes them to Faida's own
+sign-up. *Full*: everything, with their programmes in the state.
+
+**Code, not prompt.** Replies the bot is waiting for (YES to a sign-up,
+application answers, survey answers, case replies, YES to leave) are still
+handled in code first (`src/lib/pilot.js`, `src/lib/surveys.js`). The agent
+gets the free text in between.
+
+**Next, not built:** a separate, permission-aware mode for organisation staff
+working on WhatsApp; links to organisations' own records (balances, loans);
+SMS and USSD.
+
 ---
 
 ## 15. Open decisions

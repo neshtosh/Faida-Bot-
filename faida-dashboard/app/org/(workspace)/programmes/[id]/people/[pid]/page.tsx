@@ -1,3 +1,4 @@
+import { orgTimeZone } from "@/lib/pilot/time";
 import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { getParticipant, listCases } from "@/lib/pilot/service";
@@ -11,6 +12,7 @@ const CHECK_LABEL: Record<string, string> = { pass: "Met", fail: "Not met", miss
 
 export default async function PersonPage({ params, searchParams }: { params: { id: string; pid: string }; searchParams: { msg?: string; err?: string } }) {
   const ctx = await requireOrgContext("people");
+  const tz = orgTimeZone(ctx.org);
   const d = await getParticipant(ctx, params.pid);
   const { visible: cases } = await listCases(ctx, params.id);
   const myCases = cases.filter((c) => c.participation_id === d.participation.id);
@@ -102,7 +104,7 @@ export default async function PersonPage({ params, searchParams }: { params: { i
           {d.decisions.length ? (
             <Section title="Decisions">
               <ul className="text-sm space-y-1">
-                {d.decisions.map((x) => <li key={x.id}>{fmtDateTime(x.decided_at)}: {x.decision === "selected" ? "Selected" : "Not selected"}{x.reason ? `. ${x.reason}` : ""}</li>)}
+                {d.decisions.map((x) => <li key={x.id}>{fmtDateTime(x.decided_at, tz)}: {x.decision === "selected" ? "Selected" : "Not selected"}{x.reason ? `. ${x.reason}` : ""}</li>)}
               </ul>
             </Section>
           ) : null}
@@ -128,7 +130,7 @@ export default async function PersonPage({ params, searchParams }: { params: { i
                 <li key={e.id} className="border-l-2 border-slate-200 pl-3">
                   <div className="text-slate-900">{e.summary}</div>
                   {e.detail?.text ? <div className="text-slate-700 italic">“{e.detail.text}”</div> : null}
-                  <div className="text-xs text-slate-500">{fmtDateTime(e.created_at)} · {e.actorName}</div>
+                  <div className="text-xs text-slate-500">{fmtDateTime(e.created_at, tz)} · {e.actorName}</div>
                 </li>
               ))}
             </ol>

@@ -19,6 +19,7 @@ const { getPilotStore } = require("./pilot-store");
 const { getTemplate, renderTemplate, templateParams } = require("./pilot-templates");
 const { hashUserId, encryptJson, decryptJson, decryptString, isEncryptionConfigured } = require("./privacy");
 const { logger } = require("./logger");
+const { orgTimeZone, dayKey } = require("./timezone");
 
 const YES = ["yes", "y", "ndiyo", "ndio", "sawa", "ok", "okay", "1"];
 const NO = ["no", "n", "hapana", "la", "2"];
@@ -367,6 +368,12 @@ async function handlePilotMessage(userId, text, { image } = {}) {
       const ctx = await getContext(latest);
       return { reply: await whyReply(latest, ctx) };
     }
+    const surveys = require("./surveys");
+    if (surveys.START.includes(s)) {
+      const ctx = await getContext(latest);
+      const started = await surveys.startLatestSurvey(parts.filter((x) => !ENDED.includes(x.status)), ctx.lang);
+      if (started) return { reply: started };
+    }
     return null;
   }
 
@@ -376,7 +383,7 @@ async function handlePilotMessage(userId, text, { image } = {}) {
   const { lang } = ctx;
   const partner = ctx.org ? ctx.org.name : "The team";
 
-  if (STATUS.includes(s) && !["answer", "case_reply", "feedback", "closing_feedback"].includes(p.awaiting)) {
+  if (STATUS.includes(s) && !["answer", "case_reply", "feedback", "closing_feedback", "survey_answer"].includes(p.awaiting)) {
     return { reply: statusText(p, ctx.programme, lang) };
   }
 
@@ -509,6 +516,14 @@ async function handlePilotMessage(userId, text, { image } = {}) {
       return { reply: t(lang, "Thank you. That helps the team a lot.", "Asante. Hilo linasaidia timu sana.") };
     }
 
+    case "survey_start": {
+      const reply = await require("./surveys").handleSurveyStart(p, text, lang);
+      return reply === null ? null : { reply };
+    }
+
+    case "survey_answer":
+      return { reply: await require("./surveys").handleSurveyAnswer(p, text, lang) };
+
     case "confirm_leave": {
       const meta = p.awaiting_meta || {};
       if (YES.includes(s)) {
@@ -562,10 +577,16 @@ function phoneToUserId(phone) {
  */
 async function processOutbox(channel, { limit = 20 } = {}) {
   const store = getPilotStore();
-  const queued = await store.list("outbox", { status: "queued" }, { orderBy: "created_at", limit });
+  // No limit on the read: a suspended organisation's waiting messages mustn't block everyone else's
+  const queued = await store.list("outbox", { status: "queued" }, { orderBy: "created_at" });
   const result = { sent: 0, failed: 0, skipped: 0 };
+  const orgs = new Map();
   for (const msg of queued) {
     try {
+      // A suspended organisation's messages wait; they go out if it's reactivated
+      if (!orgs.has(msg.org_id)) orgs.set(msg.org_id, await store.get("organisations", msg.org_id));
+      if (orgs.get(msg.org_id)?.status === "suspended") continue;
+      if (result.sent + result.failed + result.skipped >= limit) break;
       const tpl = getTemplate(msg.template);
       const person = await store.get("people", msg.person_id);
       const p = msg.participation_id ? await store.get("participations", msg.participation_id) : null;
@@ -583,7 +604,7 @@ async function processOutbox(channel, { limit = 20 } = {}) {
       await channel.sendTemplate(userId, msg.template, lang, templateParams(msg.template, msg.params), text);
       await store.update("outbox", msg.id, { status: "sent", sent_at: new Date().toISOString(), attempts: (msg.attempts || 0) + 1, error: null });
       if (p) {
-        if (tpl.awaiting !== undefined) {
+        if (tpl.awaiting !== undefined && !(tpl.awaitingIfIdle && p.awaiting)) {
           await setParticipation(p, { awaiting: tpl.awaiting, awaiting_meta: (msg.params && msg.params.meta) || {} });
         }
         await logEvent(p, "message_sent", `Sent: ${tpl.label || msg.template}`);
@@ -603,14 +624,10 @@ async function processOutbox(channel, { limit = 20 } = {}) {
 
 const TZ = "Africa/Nairobi";
 
-function nairobiDateKey(date) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
-}
-
-function formatWhen(iso, lang) {
+function formatWhen(iso, lang, tz = TZ) {
   const d = new Date(iso);
-  const day = new Intl.DateTimeFormat(lang === "sw" ? "sw-KE" : "en-KE", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).format(d);
-  const time = new Intl.DateTimeFormat("en-KE", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: false }).format(d);
+  const day = new Intl.DateTimeFormat(lang === "sw" ? "sw-KE" : "en-KE", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(d);
+  const time = new Intl.DateTimeFormat("en-KE", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: false }).format(d);
   return `${t(lang, "tomorrow", "kesho")}, ${day}, ${time}`;
 }
 
@@ -620,16 +637,30 @@ async function alreadyQueued(store, template, participationId, key, value) {
 }
 
 /**
- * Queues reminders for tomorrow's sessions and for applications that close tomorrow.
+ * Queues reminders for tomorrow's sessions and for applications that close tomorrow,
+ * "tomorrow" being in each organisation's own time zone.
  * Safe to run repeatedly: each reminder is queued once.
  */
-async function runPilotReminders(now = new Date()) {
+async function runPilotReminders(now = new Date(), { localHours = null } = {}) {
   const store = getPilotStore();
-  const tomorrow = nairobiDateKey(new Date(now.getTime() + 24 * 3600 * 1000));
+  // The scheduler passes the local hours reminders may go out in ([16, 20]: 4pm to 8pm)
+  const inHours = (tz) => {
+    if (!localHours) return true;
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hour12: false }).format(now));
+    return hour >= localHours[0] && hour < localHours[1];
+  };
+  const zones = new Map();
+  const zoneFor = async (orgId) => {
+    if (!zones.has(orgId)) zones.set(orgId, orgTimeZone(await store.get("organisations", orgId)));
+    return zones.get(orgId);
+  };
+  const isTomorrow = (date, tz) => dayKey(date, tz) === dayKey(new Date(now.getTime() + 24 * 3600 * 1000), tz);
   let queued = 0;
 
   const sessions = await store.list("programme_sessions", { status: "planned" });
-  for (const s of sessions.filter((x) => nairobiDateKey(new Date(x.starts_at)) === tomorrow)) {
+  for (const s of sessions) {
+    const tz = await zoneFor(s.org_id);
+    if (!inHours(tz) || !isTomorrow(new Date(s.starts_at), tz)) continue;
     const programme = await store.get("programmes", s.programme_id);
     const enrolled = await store.list("participations", { programme_id: s.programme_id, status: "enrolled" });
     for (const p of enrolled) {
@@ -638,14 +669,18 @@ async function runPilotReminders(now = new Date()) {
       const lang = person && person.language === "sw" ? "sw" : "en";
       await store.insert("outbox", {
         org_id: p.org_id, person_id: p.person_id, participation_id: p.id, template: "session_reminder",
-        params: { sessionId: s.id, programme: programme.name, when: formatWhen(s.starts_at, lang), place: s.place, bring: s.bring },
+        params: { sessionId: s.id, programme: programme.name, when: formatWhen(s.starts_at, lang, tz), place: s.place, bring: s.bring },
       });
       queued++;
     }
   }
 
   const programmes = await store.list("programmes", { status: "open" });
-  for (const prog of programmes.filter((x) => x.closes_at && String(x.closes_at).slice(0, 10) === tomorrow)) {
+  for (const prog of programmes) {
+    if (!prog.closes_at) continue;
+    const tz = await zoneFor(prog.org_id);
+    if (!inHours(tz)) continue;
+    if (String(prog.closes_at).slice(0, 10) !== dayKey(new Date(now.getTime() + 24 * 3600 * 1000), tz)) continue;
     const unfinished = await store.list("participations", { programme_id: prog.id, status: "confirmed" });
     for (const p of unfinished) {
       if (await alreadyQueued(store, "application_reminder", p.id, "date", prog.closes_at)) continue;
@@ -660,8 +695,9 @@ async function runPilotReminders(now = new Date()) {
 }
 
 /**
- * Starts the pilot loops: the outbox every 15 seconds, reminders once an hour
- * between 4pm and 8pm Nairobi time (they're queued once, so repeats are harmless).
+ * Starts the pilot loops: the outbox every 15 seconds, reminders once an hour,
+ * each organisation's going out between 4pm and 8pm its local time
+ * (they're queued once, so repeats are harmless).
  */
 function startPilotScheduler(channel) {
   let outboxBusy = false;
@@ -679,10 +715,8 @@ function startPilotScheduler(channel) {
   }, 15 * 1000);
 
   setInterval(async () => {
-    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false }).format(new Date()));
-    if (hour < 16 || hour >= 20) return;
     try {
-      const r = await runPilotReminders();
+      const r = await runPilotReminders(new Date(), { localHours: [16, 20] });
       if (r.queued) logger.info({ event: "pilot_reminders", ...r }, "Pilot reminders queued");
     } catch (err) {
       logger.warn({ event: "pilot_reminders_error", err: err.message }, "Pilot reminders failed");
@@ -699,4 +733,10 @@ module.exports = {
   parseAnswer,
   phoneToUserId,
   openCase,
+  // Used by engagement.js and surveys.js
+  questionPrompt,
+  logEvent,
+  setParticipation,
+  appendCaseMessage,
+  ENDED,
 };

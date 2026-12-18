@@ -1,15 +1,17 @@
-/** Display helpers for the organisation workspace (times in Nairobi time). */
+/**
+ * Display helpers. Times are shown in the organisation's time zone when one
+ * is passed (orgTimeZone(ctx.org)), otherwise in Nairobi time (Faida's own admin pages).
+ */
+import { DEFAULT_TZ } from "./time";
 
-const TZ = "Africa/Nairobi";
-
-export function fmtDateTime(iso: string | null | undefined): string {
+export function fmtDateTime(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat("en-KE", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+  return new Intl.DateTimeFormat("en-KE", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 }
 
-export function fmtDate(iso: string | null | undefined): string {
+export function fmtDate(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat("en-KE", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+  return new Intl.DateTimeFormat("en-KE", { timeZone: tz, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 }
 
 export const PARTICIPATION_STATUS: Record<string, { label: string; tone: string }> = {
@@ -30,7 +32,7 @@ export const PROGRAMME_STATUS: Record<string, string> = {
 
 export const CASE_TYPES: Record<string, string> = {
   missed_session: "Missed session", concern: "Concern", grievance: "Formal grievance",
-  safeguarding: "Safeguarding", missing_document: "Information requested",
+  safeguarding: "Safeguarding", missing_document: "Information requested", question: "Question for the team",
 };
 
 export const CASE_STATUS: Record<string, { label: string; tone: string }> = {
@@ -51,5 +53,14 @@ export const AWAITING: Record<string, string> = {
   case_confirm: "whether the fix worked",
   closing_feedback: "closing feedback",
   confirm_leave: "whether they want to leave",
+  survey_start: "whether to answer a survey",
+  survey_answer: "their next survey answer",
   why: "",
+};
+
+/** Partner organisation status (migration 11_org_onboarding.sql). */
+export const ORG_STATUS: Record<string, { label: string; cls: string }> = {
+  pending: { label: "Waiting for invite", cls: "bg-amber-50 text-amber-800" },
+  active: { label: "Active", cls: "bg-brand-50 text-brand-700" },
+  suspended: { label: "Suspended", cls: "bg-red-50 text-red-700" },
 };

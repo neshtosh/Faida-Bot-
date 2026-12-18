@@ -10,7 +10,7 @@
  * The dashboard has a TypeScript twin of this module
  * (faida-dashboard/lib/pilot/store.ts). Keep the defaults and unique keys in step.
  *
- * API: insert(table, row) · update(table, id, patch) · get(table, id)
+ * API: insert(table, row) · update(table, id, patch) · get(table, id) · remove(table, id)
  *      list(table, where, { orderBy, desc, limit })
  *      saveDocument(buffer, mimetype) · readDocument(ref)
  * `where` holds equality filters; an array value means "one of".
@@ -25,13 +25,18 @@ const TABLES = [
   "organisations", "org_members", "programmes", "people", "participations",
   "consents", "programme_applications", "decisions", "programme_sessions",
   "attendance", "cases", "participation_events", "outbox", "programme_enquiries",
+  "session_rsvps", "org_info", "surveys", "survey_responses",
+  "org_invites",
 ];
 
 /** Column defaults the database applies; the file store mirrors them. */
 function defaultsFor(table, now) {
   switch (table) {
-    case "organisations": return { kind: "ngo", verified_at: null, verified_by: null, created_at: now };
-    case "org_members": return { safeguarding: false, active: true, last_login_at: null, created_at: now };
+    case "organisations": return {
+      kind: "ngo", verified_at: null, verified_by: null, status: "active", profile: {}, suspended_at: null,
+      created_at: now, updated_at: now,
+    };
+    case "org_members": return { password_hash: null, auth_user_id: null, safeguarding: false, active: true, last_login_at: null, created_at: now };
     case "programmes": return {
       description: "", description_sw: "", eligibility: {}, questions: [], places: null,
       opens_at: null, closes_at: null, status: "draft", source: "partner_listing",
@@ -47,6 +52,13 @@ function defaultsFor(table, now) {
     case "decisions": return { reason: "", decided_by: null, decided_at: now };
     case "programme_sessions": return { place: "", bring: "", status: "planned", held_at: null, created_at: now };
     case "attendance": return { marked_by: null, marked_at: now };
+    case "session_rsvps": return { note_enc: null, responded_at: now };
+    case "org_info": return { programme_id: null, body: "", body_sw: "", status: "published", announced_at: null, created_by: null, created_at: now, updated_at: now };
+    case "surveys": return {
+      kind: "survey", intro: "", intro_sw: "", questions: [], audience: "taking_part", anonymous: false,
+      status: "draft", closes_at: null, sent_at: null, created_by: null, created_at: now, updated_at: now,
+    };
+    case "survey_responses": return { answers_enc: null, status: "started", started_at: now, completed_at: null };
     case "cases": return {
       status: "open", visibility: "programme_team", assignee_id: null, summary: "", outcome: null,
       messages_enc: null, opened_at: now, resolved_at: null, closed_at: null, updated_at: now,
@@ -57,22 +69,52 @@ function defaultsFor(table, now) {
       status: "new", organisation_kind: "other", contact_role: "", contact_phone: "", details: {}, notes: "",
       org_id: null, programme_id: null, created_at: now, updated_at: now,
     };
+    case "org_invites": return {
+      kind: "org_invite", status: "scheduled", send_after: now, meta: {}, attempts: 0, error: null,
+      sent_at: null, accepted_at: null, created_at: now, updated_at: now,
+    };
     default: return {};
   }
 }
 
 /** Unique keys enforced by the database; the file store checks them too. */
 const UNIQUE = {
-  org_members: [["email"]],
+  org_members: [["email"], ["auth_user_id"]],
   people: [["org_id", "user_id_hash"]],
   participations: [["programme_id", "person_id"], ["reference_code"]],
   programme_applications: [["participation_id"]],
   attendance: [["session_id", "participation_id"]],
+  session_rsvps: [["session_id", "participation_id"]],
+  survey_responses: [["survey_id", "participation_id"]],
   cases: [["reference"]],
 };
 
 /** Tables with an updated_at column the store keeps current. */
-const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries"]);
+const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries", "organisations", "org_invites", "org_info", "surveys"]);
+
+/**
+ * What the database does when a row is deleted, for the file store:
+ * rows pointing at it through these columns are deleted, or the column set to null.
+ */
+const CASCADE = {
+  organisations: { column: "org_id", setNull: ["programme_enquiries"] },
+  programmes: { column: "programme_id", setNull: ["programme_enquiries"] },
+  org_members: { column: "member_id" },
+};
+
+function cascadeDelete(data, table, id) {
+  data[table] = data[table].filter((r) => r.id !== id);
+  const rule = CASCADE[table];
+  if (!rule) return;
+  for (const t of TABLES) {
+    if (t === table) continue;
+    if ((rule.setNull || []).includes(t)) {
+      data[t] = data[t].map((r) => (r[rule.column] === id ? { ...r, [rule.column]: null } : r));
+    } else {
+      for (const r of data[t].filter((x) => x[rule.column] === id)) cascadeDelete(data, t, r.id);
+    }
+  }
+}
 
 function matches(row, where) {
   return Object.entries(where || {}).every(([k, v]) =>
@@ -159,6 +201,11 @@ function createFileStore(filePath = defaultFilePath()) {
       const rows = sortRows(load()[table].filter((r) => matches(r, where)), opts);
       return opts.limit ? rows.slice(0, opts.limit) : rows;
     },
+    async remove(table, id) {
+      const data = load();
+      cascadeDelete(data, table, id);
+      save(data);
+    },
     async saveDocument(buffer, mimetype) {
       fs.mkdirSync(docsDir, { recursive: true });
       const ext = (mimetype || "").includes("png") ? "png" : (mimetype || "").includes("pdf") ? "pdf" : "jpg";
@@ -220,6 +267,10 @@ function createSupabaseStore(client) {
       const { data, error } = await q;
       if (error) fail(error, `list ${table}`);
       return data || [];
+    },
+    async remove(table, id) {
+      const { error } = await client.from(table).delete().eq("id", id);
+      if (error) fail(error, `delete ${table}`);
     },
     async saveDocument(buffer, mimetype) {
       const ext = (mimetype || "").includes("png") ? "png" : (mimetype || "").includes("pdf") ? "pdf" : "jpg";

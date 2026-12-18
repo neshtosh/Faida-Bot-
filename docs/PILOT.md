@@ -398,7 +398,14 @@ once each.
 3. **Bot:** run it with the same three values. It reads and writes the same
    file (`faida-export/data/pilot-store.json`).
 
-### 14.1 How a partner gets started (added 1 December 2026)
+### 14.1 How a partner gets started (updated 1 December 2026)
+
+Organisations sign themselves up. Nobody at Faida has to act, but Faida
+staff can step in at any point. This all runs on Supabase:
+- **Auth** for staff accounts and their emails
+- **Edge Functions** in `faida-export/supabase/functions`
+- **pg_cron** for the timed invite
+- **the database**
 
 1. **They fill in the form.** "Tell us about your programme" on the
    organisations page opens a form at `/tell-us`. It asks for:
@@ -409,20 +416,150 @@ once each.
    - **how people take part today:** how they apply now, whether the partner
      already has a list of people, and whether there are sessions
    - **what they want Faida to do**
-2. **The enquiry is stored** in `programme_enquiries` (migration
-   `10_programme_enquiries.sql`).
-3. **Faida staff review it** under **Programme enquiries** (`/enquiries`) in the
-   admin dashboard. There they can mark it contacted or declined, add notes, or
-   select **Set up this partner**.
-4. **Setting up the partner** creates three things:
-   - the organisation
-   - an admin account for the person who wrote in (the temporary password is
-     shown once)
-   - a draft programme, with places, dates, ages, gender, wards and the
-     documents already filled in. Each document becomes a photo question in the
-     bot.
-5. **The partner signs in** at `/org/login`, checks the draft under Setup,
-   opens it and starts signing people up.
+2. **The Edge Function `submit-enquiry` creates the workspace at once:**
+   - the enquiry, marked set up
+   - the organisation, with status **pending**. Its **profile** holds the
+     form's answers: contact, area, wards, and what they told us.
+   - an admin account (`org_members`), not yet linked to a Supabase user
+   - a draft programme with places, dates, ages, gender, wards and documents
+     filled in. Each document becomes a photo question in the bot.
+   - an invite in `org_invites`, due **5–10 minutes later** (random)
+3. **They land on the sign-in page** with their email filled in, and a note
+   that an invite will arrive within about 10 minutes.
+4. **pg_cron sends the invite** (migration `12_invite_cron.sql`):
+   - Every minute, if an invite is due, it calls the Edge Function
+     `send-due-invites`.
+   - That function sends a **Supabase Auth invite email**
+     (`auth.admin.inviteUserByEmail`) through the project's SMTP, using the
+     **Invite user** template (`faida-export/supabase/templates/invite.html`).
+   - The subject is "Your Faida workspace for {organisation} is ready". The
+     email says the workspace is ready; it doesn't say anyone checked it.
+5. **They open the link** (`/org/set-password?type=invite&token_hash=…`):
+   - The token is only used when they send the form, so email scanners that
+     open links don't use it up.
+   - The link works once, for 24 hours.
+   - They choose a password of at least 10 characters and land on their
+     **Profile** page. The organisation becomes **active**.
+6. **They check the profile and the draft programme**, open the programme
+   and start signing people up.
 
-There's no email notification of new enquiries yet. Faida staff check the
-list, or a mail provider can be added later.
+If the email already has a Faida account, no second workspace is made. They
+are told to sign in, and the enquiry waits for Faida staff.
+
+**Other emails, also from Supabase Auth:**
+- **Team members.** An organisation admin adds a member under **Team**, and
+  Supabase emails them an invite: "You've been added to {organisation} on
+  Faida".
+- **Password reset.** **Forgot your password?** on the sign-in page sends the
+  **Reset password** template (`templates/recovery.html`). That link works for
+  1 hour.
+
+**Older accounts** (made with a temporary password before Supabase Auth) move
+over by themselves. The first time someone signs in with their old password,
+their Supabase user is created with it.
+
+**What Faida staff can do** (admin dashboard, **Partner organisations**, open
+an organisation; Edge Function `faida-admin`):
+
+| Action | What it does |
+|---|---|
+| Send now | The waiting invite goes out at once. |
+| Hold / Release | Stops the invite going out until released. |
+| Send a new invite | A fresh link goes out at once. Earlier links stop working. |
+| Suspend | Their staff's Supabase users are banned, so they're signed out and can't sign in. Their invites and WhatsApp messages wait. |
+| Reactivate | Lifts the ban. Waiting messages go out. |
+| Delete | Removes the organisation, everything in it and its staff's Supabase users. Staff must type its name to confirm. The enquiry is kept, marked declined. |
+
+### 14.2 Setting up Supabase for this (once)
+
+Run these from `faida-export/`, with the Supabase CLI (`npx supabase`) logged
+in (`npx supabase login`) and linked to the project
+(`npx supabase link --project-ref <ref>`).
+
+1. **Migrations 11 and 12.** In the SQL editor, run `11_org_onboarding.sql`.
+   Then store the two Vault secrets, replacing the placeholders, and run
+   `12_invite_cron.sql`:
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1', 'faida_functions_url');
+   select vault.create_secret('<a long random string>', 'faida_functions_secret');
+   ```
+2. **The Edge Functions and their secrets:**
+   ```bash
+   npx supabase secrets set FAIDA_FUNCTIONS_SECRET='<the same long random string>'
+   npx supabase functions deploy submit-enquiry send-due-invites faida-admin org-workspace --no-verify-jwt
+   ```
+   The functions check their callers themselves: the secret, or the staff
+   member's session. `FAIDA_INVITE_DELAY_SECONDS` can change the delay
+   (default `300-600`).
+3. **Auth settings** (Dashboard, Authentication):
+   - **URL Configuration, Site URL:** the dashboard's address, for example
+     `https://faida.example.com`. Invite and reset links go to
+     `<Site URL>/org/set-password`.
+   - **Sign In / Providers:** keep **Email** on. Turn **Allow new users to
+     sign up** off, so accounts only come from invites.
+   - **Emails, SMTP Settings:** sender `onboard@faidahelp.co.ke`, name
+     `Faida`, and your SMTP provider's details.
+   - **Emails, Templates:**
+     - **Invite user:** paste `supabase/templates/invite.html` as the body,
+       and use this subject:
+       `{{ if eq .Data.kind "team_invite" }}You've been added to {{ .Data.org_name }} on Faida{{ else }}Your Faida workspace for {{ .Data.org_name }} is ready{{ end }}`
+     - **Reset password:** paste `templates/recovery.html`, with the subject
+       `Reset your Faida password`.
+   - **Sign In / Providers, Email, Email OTP Expiration:** 86400 seconds (24
+     hours), so invite links last a day.
+   - **Rate limits:** raise the emails-per-hour limit to what you expect.
+4. **Dashboard (Vercel) environment:**
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (already set)
+   - `SUPABASE_ANON_KEY`
+   - `FAIDA_FUNCTIONS_SECRET`, the same long random string
+
+The WhatsApp bot stays on Railway and needs no changes for this.
+
+**Not built yet:** moving the rest of the organisation workspace
+(programmes, sign-ups, applications, sessions, cases and reports) to Edge
+Functions. That's Phase 2.
+
+### 14.3 Engagement: beyond applications (December 2026)
+
+Faida is the way an organisation and its people stay in touch through the
+whole relationship, not only at application time. The same WhatsApp chat now
+also carries:
+
+| What | Organisation (dashboard) | Person (WhatsApp) |
+|---|---|---|
+| **Questions about the programme** | Nothing to do: Faida answers from the programme's description, sessions and published information | Asks in their own words ("Will the training still happen tomorrow?") |
+| **Session RSVPs** | Session page shows who said they're coming or can't, with what they added; staff still mark attendance | "Ntakuja", "I can't make it tomorrow" |
+| **Questions for the team** | A case of type *Question for the team*, answered like any case | Faida opens it when it can't answer from what's published, and gives a reference |
+| **Information for members and participants** | *Engage* tab: entries for one programme or the whole organisation (member benefits, meeting details, contacts, FAQs), in English and optionally Kiswahili | Faida answers from them |
+| **Announcements** | Send an entry as a message, to everyone it's for who has said YES | Gets it; can reply with questions |
+| **Polls, surveys and consultations** | *Engage* tab: questions one per line (choices, optional questions, Kiswahili), audience, closing date, anonymous or not; send; results with counts, written answers and a CSV | Invitation; replies START (or YES, or tells Faida); answers one question at a time; LATER pauses |
+| **Concerns, safeguarding reports, feedback, leaving** | Cases and the person's timeline | In their own words; leaving still needs YES |
+
+**Who the agent helps, and how** (`docs/AGENT-ARCHITECTURE.md` §14, Phase 2):
+someone an organisation signed up, who hasn't joined Faida's own service, is
+helped with their programmes only (*programme-only mode*), under the consent
+they gave that programme. They aren't asked profile questions or shown offers.
+FAIDA (or JIUNGE) takes them to Faida's own sign-up and privacy notice. Someone
+who has joined Faida gets both: their programmes and opportunity search.
+
+**Anonymous surveys.** Staff never see who gave which answer. Written answers
+and the CSV appear only once 3 people have answered. The response is linked to
+the person in the database only so they can't answer twice.
+
+**Time zones.** Each organisation sets its time zone on its profile page
+(`organisations.profile.timezone`, default Africa/Nairobi). Session times are
+entered and shown in it, reminders go out between 4pm and 8pm local time, and
+Faida tells people times in it.
+
+**Not built:** a person's own account records (a SACCO member's balance, loans
+or dividends). That needs a link to the organisation's own system; until then
+Faida passes those questions to the team.
+
+**To switch it on:**
+1. Run `faida-export/supabase/migrations/13_engagement.sql` in the SQL editor.
+2. Redeploy the `org-workspace` Edge Function (it now saves the time zone):
+   `npx supabase functions deploy org-workspace --no-verify-jwt`
+3. Deploy the bot (Railway) and the dashboard (Vercel) from this branch.
+4. On the WhatsApp Cloud API, submit the two new templates in
+   `src/lib/pilot-templates.js` (`announcement`, `survey_invite`) for approval;
+   until then `PILOT_TEMPLATE_MODE=text` sends them as plain text.

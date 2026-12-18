@@ -6,19 +6,17 @@ import { ROLE_LABELS } from "@/lib/pilot/roles";
 
 function Submit() {
   const { pending } = useFormStatus();
-  return <button className="btn-primary" type="submit" disabled={pending}>{pending ? "Adding…" : "Add to the team"}</button>;
+  return <button className="btn-primary" type="submit" disabled={pending}>{pending ? "Sending…" : "Add and email an invite"}</button>;
 }
 
 export function AddMemberForm() {
   const [state, action] = useFormState<MemberFormState, FormData>(addMemberAction, {});
   return (
     <div className="space-y-4">
-      {state.tempPassword ? (
-        <div role="status" className="rounded-md border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900 space-y-1">
-          <p className="font-semibold">Account created. Give them these privately; the password is shown only once.</p>
-          <p>Email: <code>{state.email}</code></p>
-          <p>Temporary password: <code className="font-semibold">{state.tempPassword}</code></p>
-        </div>
+      {state.email ? (
+        <p role="status" className="rounded-md border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+          Invite sent to <strong>{state.email}</strong>. They choose their password from the link in it. The link works for 24 hours.
+        </p>
       ) : null}
       {state.error ? <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{state.error}</p> : null}
       <form action={action} className="grid gap-3 md:grid-cols-2">

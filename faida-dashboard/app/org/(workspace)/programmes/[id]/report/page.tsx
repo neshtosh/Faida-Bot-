@@ -1,3 +1,4 @@
+import { orgTimeZone } from "@/lib/pilot/time";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { programmeReport, suppress, STAGE_LABELS, SUPPRESS_BELOW, type Stage } from "@/lib/pilot/service";
 import { CASE_TYPES, fmtDateTime } from "@/lib/pilot/format";
@@ -7,6 +8,7 @@ const STAGES = Object.keys(STAGE_LABELS) as Stage[];
 
 export default async function ReportPage({ params, searchParams }: { params: { id: string }; searchParams: { msg?: string; err?: string } }) {
   const ctx = await requireOrgContext("report");
+  const tz = orgTimeZone(ctx.org);
   const r = await programmeReport(ctx, params.id);
   const top = r.funnel.signed_up || 1;
   return (
@@ -52,7 +54,7 @@ export default async function ReportPage({ params, searchParams }: { params: { i
             <thead className="text-left text-slate-500"><tr><th className="py-1 pr-3 font-medium">Session</th><th className="py-1 pr-3 font-medium">Present</th><th className="py-1 pr-3 font-medium">Absent</th><th className="py-1 font-medium">Excused</th></tr></thead>
             <tbody>
               {r.sessionRows.map((s) => (
-                <tr key={s.session.id} className="border-t border-slate-100"><td className="py-1 pr-3">{s.session.title} <span className="text-slate-500">· {fmtDateTime(s.session.starts_at)}</span></td><td className="py-1 pr-3 tabular-nums">{s.present}</td><td className="py-1 pr-3 tabular-nums">{s.absent}</td><td className="py-1 tabular-nums">{s.excused}</td></tr>
+                <tr key={s.session.id} className="border-t border-slate-100"><td className="py-1 pr-3">{s.session.title} <span className="text-slate-500">· {fmtDateTime(s.session.starts_at, tz)}</span></td><td className="py-1 pr-3 tabular-nums">{s.present}</td><td className="py-1 pr-3 tabular-nums">{s.absent}</td><td className="py-1 tabular-nums">{s.excused}</td></tr>
               ))}
             </tbody>
           </table>

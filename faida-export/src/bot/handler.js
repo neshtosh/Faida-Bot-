@@ -7,6 +7,7 @@
 
 const fs = require("fs");
 const { handlePilotMessage } = require("../lib/pilot");
+const { loadEngagement } = require("../lib/engagement");
 const { matchBenefits, getAllBenefits } = require("../lib/eligibility");
 const {
   updateSession,
@@ -201,6 +202,19 @@ async function handleMessage(userId, text, session, meta = {}) {
   }
   // A photo nobody asked for: nothing to answer
   if (meta.image && !rawText) return {};
+
+  // ── Programme-only conversation ──
+  // Someone an organisation signed up, who hasn't joined Faida's own service:
+  // the agent helps with their programmes only, under that programme's consent.
+  // FAIDA (or JIUNGE) takes them to Faida's own sign-up and privacy notice.
+  // Not while they're answering Faida's own privacy notice (after FAIDA): that reply is theirs to give.
+  if (
+    isAgentEnabled() && !meta.isVoice && rawText && !hasCurrentConsent(session) &&
+    session.step !== "ask_consent" && !JOIN_FAIDA.includes(input)
+  ) {
+    const engagement = await safeLoadEngagement(userId);
+    if (engagement) return handleAgentTurn(userId, session, rawText, { mode: "programme", engagement });
+  }
 
   // ── Consent (Kenya Data Protection Act) ──
   if (session.step === "ask_consent") {
@@ -607,27 +621,47 @@ function aiOn() {
 }
 
 
+/** Words that take a programme-only person to Faida's own sign-up. */
+const JOIN_FAIDA = ["faida", "join faida", "jiunge", "jiunge na faida", "jiunge faida"];
+
+/** The person's programmes, or null (also on a store error: the conversation carries on without them). */
+async function safeLoadEngagement(userId) {
+  try {
+    return await loadEngagement(userId);
+  } catch (err) {
+    logEvent("engagement_load_error", { error: err.message });
+    return null;
+  }
+}
+
 /**
  * Runs one Claude agent turn and commits what its tools changed: profile,
  * shown list, reminders, history. Then performs hand-offs to the existing
  * flows (starting the guided application).
+ *
+ * mode "programme": only the person's programmes (see the routing above);
+ * nothing but the conversation history is saved to their Faida session.
  */
-async function handleAgentTurn(userId, session, rawText, { note } = {}) {
+async function handleAgentTurn(userId, session, rawText, { note, mode = "full", engagement } = {}) {
   const agentCheck = checkRateLimit(session, "agentTimestamps", AGENT_RATE_LIMIT_MAX);
   if (agentCheck.limited) {
     return { reply: getMessages(session.language).rateLimited(agentCheck.waitMinutes) };
   }
   updateSession(userId, agentCheck.updates);
 
+  const eng = engagement !== undefined ? engagement : await safeLoadEngagement(userId);
   let result;
   try {
     result = await runAgentTurn(session, rawText, {
       formatResults: (matches, lang) => buildCompactResults(matches, lang),
       note,
+      mode,
+      engagement: eng,
     });
   } catch (err) {
     logError(err, { userId, event: "agent_turn" });
-    const msgs = getMessages(session.language);
+    const msgs = getMessages(session.language || eng?.lang);
+    if (mode === "programme") return { reply: msgs.aiError() };
     const missing = missingProfileFields(session.profile);
     if (missing.length === 0) return { reply: msgs.aiError() };
     // Claude unreachable mid-onboarding: carry on with the structured
@@ -638,6 +672,13 @@ async function handleAgentTurn(userId, session, rawText, { note } = {}) {
   }
 
   const { reply, ctx } = result;
+  // Messages tools asked to send after the reply, e.g. "Reply YES to leave"
+  const followUps = ctx.actions.filter((a) => a.type === "text").map((a) => a.text);
+  if (mode === "programme") {
+    updateSession(userId, { aiHistory: ctx.history });
+    return { reply: [reply, ...followUps].filter(Boolean).join("\n\n") };
+  }
+
   const missing = missingProfileFields(ctx.profile);
   const prev = { ...session };
   const updates = {
@@ -673,7 +714,7 @@ async function handleAgentTurn(userId, session, rawText, { note } = {}) {
   }
   if (ctx.presentedText) logEligibilityMatches(userId, ctx.lastMatches);
 
-  const parts = [reply, ctx.presentedText];
+  const parts = [reply, ctx.presentedText, ...followUps];
 
   const apply = ctx.actions.find((a) => a.type === "apply");
   if (apply) {

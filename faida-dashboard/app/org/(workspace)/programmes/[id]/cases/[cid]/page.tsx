@@ -1,3 +1,4 @@
+import { orgTimeZone } from "@/lib/pilot/time";
 import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { getCase, listMembers } from "@/lib/pilot/service";
@@ -7,6 +8,7 @@ import { Badge, Empty, Flash, Section } from "@/components/org/ui";
 
 export default async function CasePage({ params, searchParams }: { params: { id: string; cid: string }; searchParams: { msg?: string; err?: string } }) {
   const ctx = await requireOrgContext("cases");
+  const tz = orgTimeZone(ctx.org);
   const d = await getCase(ctx, params.cid);
   const members = (await listMembers(ctx)).filter((m) => m.active);
   const c = d.case;
@@ -24,7 +26,7 @@ export default async function CasePage({ params, searchParams }: { params: { id:
       </div>
       <p className="text-sm text-slate-600">
         <Link className="text-brand-700 hover:underline" href={`/org/programmes/${params.id}/people/${d.participation.id}`}>{d.name}</Link>
-        {" · "}{c.summary} · opened {fmtDateTime(c.opened_at)}
+        {" · "}{c.summary} · opened {fmtDateTime(c.opened_at, tz)}
         {c.visibility === "authorised_only" ? " · Visible only to staff allowed to handle safeguarding" : ""}
       </p>
 
@@ -36,7 +38,7 @@ export default async function CasePage({ params, searchParams }: { params: { id:
                 {d.messages.map((m, i) => (
                   <li key={i} className={`rounded-lg p-3 text-sm ${m.from === "participant" ? "bg-slate-100" : "bg-brand-50 ml-6"}`}>
                     <div className="text-slate-900 whitespace-pre-wrap">{m.text}</div>
-                    <div className="mt-1 text-xs text-slate-500">{m.from === "participant" ? d.name : m.by || "Staff"} · {fmtDateTime(m.at)}</div>
+                    <div className="mt-1 text-xs text-slate-500">{m.from === "participant" ? d.name : m.by || "Staff"} · {fmtDateTime(m.at, tz)}</div>
                   </li>
                 ))}
               </ol>

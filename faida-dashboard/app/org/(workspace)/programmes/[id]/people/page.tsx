@@ -1,3 +1,4 @@
+import { orgTimeZone } from "@/lib/pilot/time";
 import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { getProgramme, listParticipants } from "@/lib/pilot/service";
@@ -9,6 +10,7 @@ import { Badge, Empty, Flash, Section } from "@/components/org/ui";
 
 export default async function PeoplePage({ params, searchParams }: { params: { id: string }; searchParams: { msg?: string; err?: string; status?: string } }) {
   const ctx = await requireOrgContext("people");
+  const tz = orgTimeZone(ctx.org);
   const programme = await getProgramme(ctx, params.id);
   const all = await listParticipants(ctx, params.id);
   const filter = searchParams.status && PARTICIPATION_STATUS[searchParams.status] ? searchParams.status : null;
@@ -71,7 +73,7 @@ export default async function PeoplePage({ params, searchParams }: { params: { i
                       <td className="py-2 pr-3">{r.person.ward || "—"}</td>
                       <td className="py-2 pr-3"><Badge tone={st.tone}>{st.label}</Badge></td>
                       <td className="py-2 pr-3 text-slate-600 hidden md:table-cell">{r.participation.awaiting ? AWAITING[r.participation.awaiting] || "—" : "—"}</td>
-                      <td className="py-2 text-slate-500 hidden md:table-cell">{fmtDateTime(r.participation.updated_at)}</td>
+                      <td className="py-2 text-slate-500 hidden md:table-cell">{fmtDateTime(r.participation.updated_at, tz)}</td>
                     </tr>
                   );
                 })}

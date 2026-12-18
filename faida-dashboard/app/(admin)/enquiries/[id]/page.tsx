@@ -59,7 +59,12 @@ export default async function EnquiryPage({ params, searchParams }: { params: { 
           <section className="card p-5 space-y-3">
             <h2 className="font-semibold">Set up</h2>
             {e.status === "set_up" ? (
-              <p className="text-sm text-slate-600">Set up. The organisation and a draft programme exist; their admin signs in at <code>/org/login</code>.</p>
+              e.org_id ? (
+                <p className="text-sm text-slate-600">
+                  Set up. The organisation, its admin and a draft programme exist. Manage the invite email and the account there.{" "}
+                  <Link className="font-medium text-brand-700 hover:underline" href={`/organisations/${e.org_id}`}>Manage the organisation</Link>
+                </p>
+              ) : <p className="text-sm text-slate-600">Set up, but the organisation has since been deleted.</p>
             ) : <SetUpPartnerForm id={e.id} />}
           </section>
           <section className="card p-5 space-y-3">

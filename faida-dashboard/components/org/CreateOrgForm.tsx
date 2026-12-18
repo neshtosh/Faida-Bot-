@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useFormState, useFormStatus } from "react-dom";
 import { createOrganisationAction, type CreateOrgState } from "@/app/(admin)/organisations/actions";
 import { ORG_KINDS as KINDS } from "@/lib/pilot/kinds";
@@ -7,19 +8,17 @@ import { ORG_KINDS as KINDS } from "@/lib/pilot/kinds";
 
 function Submit() {
   const { pending } = useFormStatus();
-  return <button className="btn-primary" type="submit" disabled={pending}>{pending ? "Creating…" : "Create organisation"}</button>;
+  return <button className="btn-primary" type="submit" disabled={pending}>{pending ? "Creating…" : "Create and email an invite"}</button>;
 }
 
 export function CreateOrgForm() {
   const [state, action] = useFormState<CreateOrgState, FormData>(createOrganisationAction, {});
   return (
     <div className="space-y-4">
-      {state.tempPassword ? (
+      {state.orgId ? (
         <div role="status" className="rounded-md border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900 space-y-1">
           <p className="font-semibold">{state.org} is set up.</p>
-          <p>Send these to their admin privately. The password is shown only once; they sign in at <code>/org/login</code>.</p>
-          <p>Email: <code>{state.email}</code></p>
-          <p>Temporary password: <code className="font-semibold">{state.tempPassword}</code></p>
+          <p>An invite has been emailed to <code>{state.email}</code>. They choose their password from the link in it. <Link className="underline font-medium" href={`/organisations/${state.orgId}`}>Manage {state.org}</Link></p>
         </div>
       ) : null}
       {state.error ? <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{state.error}</p> : null}

@@ -39,19 +39,7 @@ export function TellUsForm({ startedAt }: { startedAt: number }) {
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (state.error) errorRef.current?.focus();
-    if (state.ok) window.scrollTo({ top: 0 });
   }, [state]);
-
-  if (state.ok) {
-    return (
-      <div role="status" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
-        <h2 className="text-2xl font-bold text-slate-900">Thank you{state.name ? `, ${state.name}` : ""}.</h2>
-        <p className="text-slate-700">We&apos;ve got the details of your programme. Someone from Faida will contact you by email or phone to talk it through and set up your workspace.</p>
-        <p className="text-slate-700">Once it&apos;s set up, you&apos;ll sign in, check the programme we&apos;ve drafted from your answers, and start signing people up.</p>
-        <a href="/" className="inline-block font-semibold text-[#1637e8] underline">Back to Faida for organisations</a>
-      </div>
-    );
-  }
 
   const v = state.values || {};
   const val = (k: string) => (Array.isArray(v[k]) ? (v[k] as string[])[0] : (v[k] as string)) || "";
@@ -169,7 +157,7 @@ export function TellUsForm({ startedAt }: { startedAt: number }) {
       <div className="space-y-4">
         <label className="flex items-start gap-3 text-sm text-slate-700">
           <input type="checkbox" name="consent" value="yes" defaultChecked={val("consent") === "yes"} className="mt-0.5 h-5 w-5" required />
-          <span>Faida may contact me about this programme. Faida uses these details only to set up and run the programme with you.</span>
+          <span>Faida may email or call me about this programme. Faida uses these details only to set up my organisation&apos;s workspace and run the programme with us.</span>
         </label>
         <Submit />
       </div>
