@@ -9,7 +9,7 @@
  */
 
 const Anthropic = require("@anthropic-ai/sdk");
-const { TOOLS, runTool } = require("./tools");
+const { TOOLS, PROGRAMME_TOOLS, runTool } = require("./tools");
 const { SYSTEM_PROMPT, buildStateMessage } = require("./prompt");
 const { sanitizeReply } = require("../lib/ai");
 const { logger } = require("../lib/logger");
@@ -70,13 +70,13 @@ function buildMessages(history, userText, state) {
   return [...past, { role: "user", content: userText }, { role: "system", content: state }];
 }
 
-async function callModel(client, model, messages) {
+async function callModel(client, model, messages, tools = TOOLS) {
   const features = MODEL_FEATURES[model] || {};
   return client.beta.messages.create({
     model,
     max_tokens: 16000,
     system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-    tools: TOOLS,
+    tools,
     tool_choice: { type: "auto" },
     messages,
     // Medium effort: better at reading mixed-language answers and multi-step requests.
@@ -92,7 +92,10 @@ async function callModel(client, model, messages) {
  *
  * @param {object} session  current session (not modified)
  * @param {string} userText the user's message
- * @param {object} opts     { formatResults(matches, lang), note }  note: context for this turn
+ * @param {object} opts     { formatResults(matches, lang), note, mode, engagement }
+ *                          note: context for this turn
+ *                          mode: "full" (default) or "programme" (only the person's programmes)
+ *                          engagement: from lib/engagement.js loadEngagement, or null
  * @returns {Promise<{ reply: string, ctx: object }>}
  */
 async function runAgentTurn(session, rawUserText, opts = {}) {
@@ -100,8 +103,11 @@ async function runAgentTurn(session, rawUserText, opts = {}) {
   const client = getClient();
   const model = getModel();
   const history = (session.aiHistory || []).slice(-MAX_HISTORY);
+  const mode = opts.mode === "programme" ? "programme" : "full";
   const ctx = {
-    language: session.language || "en",
+    mode,
+    engagement: opts.engagement || null,
+    language: session.language || opts.engagement?.lang || "en",
     profile: { ...(session.profile || {}) },
     profileComplete: !!session.profileComplete,
     lastMatches: session.lastMatches || [],
@@ -112,7 +118,8 @@ async function runAgentTurn(session, rawUserText, opts = {}) {
     formatResults: opts.formatResults,
   };
 
-  const state = buildStateMessage(session, { note: opts.note });
+  const state = buildStateMessage(session, { note: opts.note, mode, engagement: ctx.engagement, language: ctx.language });
+  const tools = mode === "programme" ? PROGRAMME_TOOLS : TOOLS;
   let messages = buildMessages(history, userText, state);
   const toolsUsed = [];
   let nudged = false;
@@ -122,7 +129,7 @@ async function runAgentTurn(session, rawUserText, opts = {}) {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     let response;
     try {
-      response = await callModel(client, model, messages);
+      response = await callModel(client, model, messages, tools);
     } catch (err) {
       // Fall back to inlining the state if mid-conversation system messages are rejected
       if (!inlineState && err instanceof Anthropic.BadRequestError && /system/i.test(err.message)) {
@@ -140,9 +147,11 @@ async function runAgentTurn(session, rawUserText, opts = {}) {
     usage.cacheRead += response.usage?.cache_read_input_tokens || 0;
 
     if (response.stop_reason === "refusal") {
+      // MENU belongs to Faida's own service; programme-only people don't have it
+      const menu = mode === "full";
       text = ctx.language === "sw"
-        ? "Samahani, siwezi kusaidia na hilo. Andika *MENU* kuona unachoweza kufanya."
-        : "Sorry, I can't help with that. Type *MENU* to see what I can do.";
+        ? `Samahani, siwezi kusaidia na hilo.${menu ? " Andika *MENU* kuona unachoweza kufanya." : ""}`
+        : `Sorry, I can't help with that.${menu ? " Type *MENU* to see what I can do." : ""}`;
       break;
     }
 
@@ -197,7 +206,7 @@ async function runAgentTurn(session, rawUserText, opts = {}) {
   ].slice(-MAX_HISTORY);
 
   logger.info(
-    { event: "agent_turn", model, tools: toolsUsed, ...usage, inlineState },
+    { event: "agent_turn", model, mode, tools: toolsUsed, ...usage, inlineState },
     "Agent turn complete"
   );
   return { reply, ctx };

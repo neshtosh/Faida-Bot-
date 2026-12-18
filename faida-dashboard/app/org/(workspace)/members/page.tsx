@@ -1,6 +1,7 @@
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { listMembers } from "@/lib/pilot/service";
 import { ROLE_LABELS, type OrgRole } from "@/lib/pilot/roles";
+import { orgTimeZone } from "@/lib/pilot/time";
 import { fmtDateTime } from "@/lib/pilot/format";
 import { resendMemberInviteAction, updateMemberAction } from "../../actions";
 import { AddMemberForm } from "@/components/org/AddMemberForm";
@@ -15,6 +16,7 @@ const WHAT_ROLES_DO: [OrgRole, string][] = [
 
 export default async function MembersPage({ searchParams }: { searchParams: { msg?: string; err?: string } }) {
   const ctx = await requireOrgContext("members");
+  const tz = orgTimeZone(ctx.org);
   const members = await listMembers(ctx);
   const toggle = (memberId: string, field: string, value: boolean, label: string) => (
     <form action={updateMemberAction}>
@@ -42,7 +44,7 @@ export default async function MembersPage({ searchParams }: { searchParams: { ms
                   <td className="py-2 pr-3">{ROLE_LABELS[m.role as OrgRole]}</td>
                   <td className="py-2 pr-3">{m.safeguarding ? <Badge tone="green">Allowed</Badge> : <span className="text-slate-400">No</span>} {toggle(m.id, "safeguarding", !m.safeguarding, m.safeguarding ? "Remove" : "Allow")}</td>
                   <td className="py-2 pr-3 text-slate-500">
-                    {m.last_login_at ? fmtDateTime(m.last_login_at) : (
+                    {m.last_login_at ? fmtDateTime(m.last_login_at, tz) : (
                       <span className="space-y-1 block">
                         <Badge tone="amber">Invite sent</Badge>
                         <form action={resendMemberInviteAction}>

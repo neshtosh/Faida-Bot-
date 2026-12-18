@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { can } from "@/lib/pilot/roles";
 import { APPLY_CHANNELS, labelOf, ORG_KINDS, WANTS } from "@/lib/pilot/kinds";
+import { orgTimeZone, TIME_ZONES } from "@/lib/pilot/time";
 import { fmtDate } from "@/lib/pilot/format";
 import { updateProfileAction } from "../../actions";
 import { Badge, Flash, Section } from "@/components/org/ui";
@@ -38,7 +39,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Sear
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{org.name}</h1>
-          <p className="text-sm text-slate-600">{labelOf(ORG_KINDS, org.kind)} · on Faida since {fmtDate(org.created_at)}</p>
+          <p className="text-sm text-slate-600">{labelOf(ORG_KINDS, org.kind)} · on Faida since {fmtDate(org.created_at, orgTimeZone(org))}</p>
         </div>
         <Badge tone="green">Active</Badge>
       </div>
@@ -62,8 +63,15 @@ export default async function ProfilePage({ searchParams }: { searchParams: Sear
         </Section>
         <Section title="Where you work">
           <div className="grid gap-4 sm:grid-cols-2">
-            {field("area", "County or area")}
-            {field("wards", "Wards", { hint: "Separate them with commas." })}
+            {field("area", "County, region or area")}
+            {field("wards", "Wards or locations", { hint: "Separate them with commas." })}
+            <label className="block">
+              <span className="label">Time zone</span>
+              <select className="input" name="timezone" defaultValue={orgTimeZone(org)} disabled={!canEdit}>
+                {TIME_ZONES.map((z) => <option key={z.value} value={z.value}>{z.label}</option>)}
+              </select>
+              <span className="text-xs text-slate-500">Session times, reminders and closing dates use it.</span>
+            </label>
           </div>
         </Section>
         <Section title="Main contact">

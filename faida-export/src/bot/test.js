@@ -1591,6 +1591,198 @@ async function runPilotTests() {
     expect(reply.includes("Kijani")).toBe(false);
   });
 
+  // ── Engagement (migration 13): the agent with a person's programmes ──
+  const { setClientForTests: setAgentClient } = require("../agent/agent");
+  const { PROGRAMME_TOOL_NAMES } = require("../agent/tools");
+  const { describeWhen } = require("../lib/engagement");
+  const agentCalls = [];
+  const useAgent = (script) => {
+    agentCalls.length = 0;
+    process.env.FAIDA_AGENT = "claude";
+    setAgentClient({
+      beta: { messages: { create: async (req) => { agentCalls.push(JSON.parse(JSON.stringify(req))); return script.shift(); } } },
+    });
+  };
+  const stopAgent = () => { delete process.env.FAIDA_AGENT; setAgentClient(null); };
+  const callTool = (name, input) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id: `tu_${name}_${Math.random()}`, name, input }], usage: {} });
+  const answer = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage: {} });
+  const stateOf = (call) => JSON.stringify(call.messages);
+  const lastToolResult = (call) => {
+    const results = call.messages.filter((m) => Array.isArray(m.content) && m.content.some((b) => b.type === "tool_result"));
+    return results.length ? results[results.length - 1].content[0].content : "";
+  };
+
+  await store.update("participations", part.id, { awaiting: null, awaiting_meta: {} });
+  const [week1] = await store.list("programme_sessions", { programme_id: programme.id });
+  await store.insert("org_info", { org_id: org.id, title: "Transport support", body: "Participants who live more than 5 km away can claim KES 200 bus fare per session at the front desk." });
+  const poll = await store.insert("surveys", {
+    org_id: org.id, programme_id: programme.id, kind: "poll", title: "Best time for sessions", status: "open",
+    questions: [
+      { key: "time", label: { en: "Which time suits you best?" }, type: "choice", options: ["Morning", "Afternoon"], required: true },
+      { key: "why", label: { en: "Anything else we should know?" }, type: "text", required: false },
+    ],
+  });
+
+  await test("Engagement: a participant who hasn't joined Faida gets programme-only help", async () => {
+    useAgent([answer("Yes, Week 1 is on tomorrow at Kolwa social hall. Bring a notebook.")]);
+    try {
+      const reply = await say("Will the training still happen tomorrow?");
+      expect(reply).toContain("Kolwa social hall");
+      expect(agentCalls.length).toBe(1);
+      const tools = agentCalls[0].tools.map((x) => x.name);
+      expect(tools.every((n) => PROGRAMME_TOOL_NAMES.includes(n))).toBe(true);
+      expect(tools.includes("find_offers")).toBe(false);
+      const state = stateOf(agentCalls[0]);
+      expect(state).toContain("Mode: programme-only");
+      expect(state).toContain("Youth Tailoring Course, run by Kijani Trust");
+      expect(state).toContain("S1: Week 1");
+      expect(state).toContain("(tomorrow)");
+      expect(state).toContain("Transport support");
+      expect(state).toContain('poll \\"Best time for sessions\\"');
+      expect(!!(await getOrCreate(userId)).consent).toBe(false);
+    } finally { stopAgent(); }
+  });
+
+  await test("Engagement: 'Ntakuja' records an RSVP the team can see", async () => {
+    useAgent([callTool("rsvp_session", { session: "S1", response: "yes", note: null }), answer("Sawa, nimewaambia utakuja kesho.")]);
+    try {
+      expect(await say("Ntakuja")).toContain("nimewaambia");
+      const [r] = await store.list("session_rsvps", { session_id: week1.id, participation_id: part.id });
+      expect(r.response).toBe("yes");
+      const events = await store.list("participation_events", { participation_id: part.id, kind: "rsvp" });
+      expect(events[0].summary).toBe("Said they will come to Week 1");
+      expect(lastToolResult(agentCalls[1])).toContain('"ok":true');
+    } finally { stopAgent(); }
+  });
+
+  await test("Engagement: an RSVP can't be recorded for a cancelled session", async () => {
+    await store.update("programme_sessions", week1.id, { status: "cancelled" });
+    useAgent([callTool("rsvp_session", { session: "S1", response: "no", note: "sick" }), answer("That session was cancelled.")]);
+    try {
+      await say("I can't come tomorrow, I'm sick");
+      expect(lastToolResult(agentCalls[1])).toContain("cancelled");
+      expect((await store.list("session_rsvps", { session_id: week1.id }))[0].response).toBe("yes");
+    } finally { stopAgent(); await store.update("programme_sessions", week1.id, { status: "planned" }); }
+  });
+
+  await test("Engagement: published information is read, and a question goes to the team as a case", async () => {
+    useAgent([
+      callTool("read_info", { entry: "I1" }),
+      callTool("contact_team", { programme: "P1", kind: "question", message: "Can my sister join next intake?" }),
+      answer("Done."),
+    ]);
+    try {
+      await say("Is there bus fare? And can my sister join next intake?");
+      expect(lastToolResult(agentCalls[1])).toContain("KES 200 bus fare");
+      const result = lastToolResult(agentCalls[2]);
+      expect(result).toContain('"reference":"FB-');
+      const [q] = await store.list("cases", { participation_id: part.id, type: "question" });
+      expect(decryptJson(q.messages_enc)[0].text).toBe("Can my sister join next intake?");
+    } finally { stopAgent(); }
+  });
+
+  await test("Engagement: a case that isn't theirs can't be touched", async () => {
+    useAgent([callTool("add_to_case", { reference: "FB-00000", message: "hello" }), answer("I can't find that case.")]);
+    try {
+      await say("About case FB-00000");
+      expect(lastToolResult(agentCalls[1])).toContain("No case FB-00000 for this person");
+    } finally { stopAgent(); }
+  });
+
+  await test("Engagement: a poll is started by the agent and answered in the chat", async () => {
+    useAgent([callTool("start_survey", { survey: "V1" }), answer("Sure, here it is.")]);
+    try {
+      const reply = await say("Sure, I'll answer the poll");
+      expect(reply).toContain("Which time suits you best?");
+      expect(reply).toContain("1. Morning");
+    } finally { stopAgent(); }
+    expect(await say("2")).toContain("Anything else we should know?");
+    expect(await say("skip")).toContain("Your answers have been sent");
+    const [resp] = await store.list("survey_responses", { survey_id: poll.id, participation_id: part.id });
+    expect(resp.status).toBe("completed");
+    expect(decryptJson(resp.answers_enc).time).toBe("Afternoon");
+    expect((await store.get("participations", part.id)).awaiting).toBe(null);
+  });
+
+  await test("Engagement: a survey invitation waits its turn, and START works any time", async () => {
+    const survey = await store.insert("surveys", {
+      org_id: org.id, programme_id: programme.id, kind: "consultation", title: "New venue", status: "open", anonymous: true,
+      intro: "We may move sessions to the chief's camp.",
+      questions: [{ key: "ok", label: { en: "Would the chief's camp work for you?" }, type: "yesno", required: true }],
+    });
+    await store.update("participations", part.id, { awaiting: "case_confirm", awaiting_meta: { caseId: "x" } });
+    await store.insert("outbox", { org_id: org.id, person_id: person.id, participation_id: part.id, template: "survey_invite", params: { partner: org.name, title: survey.title, count: 1, meta: { surveyId: survey.id } } });
+    await processOutbox(channel);
+    expect(sent[sent.length - 1].text).toContain("Reply *START* to answer");
+    expect((await store.get("participations", part.id)).awaiting).toBe("case_confirm");
+    await store.update("participations", part.id, { awaiting: null, awaiting_meta: {} });
+    const first = await say("START");
+    expect(first).toContain("chief's camp");
+    expect(first).toContain("Reply YES or NO");
+    expect(await say("yes")).toContain("without your name");
+    const events = await store.list("participation_events", { participation_id: part.id, kind: "survey" });
+    expect(events.some((e) => e.summary === "Answered an anonymous consultation")).toBe(true);
+  });
+
+  await test("Engagement: leaving asks for YES, and the agent can't make them leave", async () => {
+    useAgent([callTool("leave_programme", { programme: "P1" }), answer("I'm sorry to hear that.")]);
+    try {
+      const reply = await say("I want to leave this course");
+      expect(reply).toContain("Reply *YES* to leave");
+      expect((await store.get("participations", part.id)).status).toBe("enrolled");
+    } finally { stopAgent(); }
+    expect(await say("no")).toContain("still in");
+  });
+
+  await test("Engagement: FAIDA takes them to Faida's own sign-up instead", async () => {
+    useAgent([]);
+    try {
+      const reply = await say("FAIDA");
+      expect(agentCalls.length).toBe(0);
+      expect(reply).toContain("Faida");
+    } finally { stopAgent(); }
+    // Their YES to Faida's privacy notice is recorded, not taken by programme-only mode
+    useAgent([answer("Thanks! What would you like help with?")]);
+    try {
+      await say("yes");
+      expect(!!(await getOrCreate(userId)).consent).toBe(true);
+    } finally { stopAgent(); }
+    Object.assign(await getOrCreate(userId), { consent: null, step: "chat" });
+  });
+
+  await test("Engagement: someone who has joined Faida gets everything, programmes included", async () => {
+    const sess = await getOrCreate(userId);
+    Object.assign(sess, { step: "chat", language: "en", consent: { version: CONSENT_VERSION } });
+    useAgent([answer("Your next session is Week 1, tomorrow.")]);
+    try {
+      await say("when is my next session and are there any grants for me?");
+      const tools = agentCalls[0].tools.map((x) => x.name);
+      expect(tools.includes("find_offers")).toBe(true);
+      expect(tools.includes("rsvp_session")).toBe(true);
+      const state = stateOf(agentCalls[0]);
+      expect(state).toContain("Mode: full");
+      expect(state).toContain("Youth Tailoring Course");
+    } finally { stopAgent(); }
+  });
+
+  await test("Engagement: session times and reminders use the organisation's time zone", async () => {
+    const at = new Date(Date.UTC(2027, 0, 15, 9, 0));
+    expect(describeWhen(at.toISOString(), new Date(Date.UTC(2027, 0, 14, 12)), "Africa/Accra")).toBe("Friday, 15 January 2027, 09:00 (tomorrow)");
+    expect(describeWhen(at.toISOString(), new Date(Date.UTC(2027, 0, 14, 12)), "Africa/Nairobi")).toBe("Friday, 15 January 2027, 12:00 (tomorrow)");
+    const ghOrg = await store.insert("organisations", { name: "Hewale Screening", profile: { timezone: "Africa/Accra" } });
+    const ghProg = await store.insert("programmes", { org_id: ghOrg.id, name: "Follow-up care", code: "HFC", status: "running" });
+    const ghPerson = await store.insert("people", { org_id: ghOrg.id, user_id_hash: hashUserId("233200000001@s.whatsapp.net"), phone_enc: encryptString("233200000001") });
+    await store.insert("participations", { org_id: ghOrg.id, programme_id: ghProg.id, person_id: ghPerson.id, status: "enrolled" });
+    await store.insert("programme_sessions", { org_id: ghOrg.id, programme_id: ghProg.id, title: "Blood pressure check", starts_at: at.toISOString(), place: "Madina clinic" });
+    // 15:00 in Accra (18:00 Nairobi) on the 14th: inside 4pm-8pm Nairobi, but not yet 4pm in Accra
+    const before = await runPilotReminders(new Date(Date.UTC(2027, 0, 14, 15)), { localHours: [16, 20] });
+    expect(before.queued).toBe(0);
+    const during = await runPilotReminders(new Date(Date.UTC(2027, 0, 14, 17)), { localHours: [16, 20] });
+    expect(during.queued).toBe(1);
+    const [msg] = await store.list("outbox", { template: "session_reminder", person_id: ghPerson.id });
+    expect(msg.params.when).toContain("15 January, 9:00");
+  });
+
   await test("Cloud API: template and text message bodies", () => {
     const tpl = cloud.buildTemplateMessage(userId, "org_signup_confirm", "sw", ["Achieng", "Kijani Trust", "YTC"]);
     expect(tpl.to).toBe("254700000001");

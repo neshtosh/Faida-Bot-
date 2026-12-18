@@ -2,12 +2,14 @@ import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { failedMessages, programmeOverview } from "@/lib/pilot/service";
 import { can } from "@/lib/pilot/roles";
+import { orgTimeZone } from "@/lib/pilot/time";
 import { fmtDate, fmtDateTime, PROGRAMME_STATUS } from "@/lib/pilot/format";
 import { setProgrammeStatusAction } from "../../../actions";
 import { Empty, Flash, Section, Stat } from "@/components/org/ui";
 
 export default async function ProgrammeOverviewPage({ params, searchParams }: { params: { id: string }; searchParams: { msg?: string; err?: string } }) {
   const ctx = await requireOrgContext();
+  const tz = orgTimeZone(ctx.org);
   const o = await programmeOverview(ctx, params.id);
   const failed = can(ctx.member.role, "people") ? await failedMessages(ctx, params.id) : [];
   const base = `/org/programmes/${params.id}`;
@@ -43,10 +45,10 @@ export default async function ProgrammeOverviewPage({ params, searchParams }: { 
         <Section title="Coming up">
           {o.upcoming.length ? (
             <ul className="space-y-2 text-sm">
-              {o.upcoming.map((s) => <li key={s.id}><Link className="text-brand-700 hover:underline" href={`${base}/sessions/${s.id}`}>{s.title}</Link> · {fmtDateTime(s.starts_at)} · {s.place}</li>)}
+              {o.upcoming.map((s) => <li key={s.id}><Link className="text-brand-700 hover:underline" href={`${base}/sessions/${s.id}`}>{s.title}</Link> · {fmtDateTime(s.starts_at, tz)} · {s.place}</li>)}
             </ul>
           ) : <Empty>No sessions planned.</Empty>}
-          <p className="text-xs text-slate-500">Applications {p.opens_at ? `open ${fmtDate(p.opens_at)}` : "have no opening date"}{p.closes_at ? ` and close ${fmtDate(p.closes_at)}` : ""}.{p.places ? ` ${p.places} places.` : ""}</p>
+          <p className="text-xs text-slate-500">Applications {p.opens_at ? `open ${fmtDate(p.opens_at, tz)}` : "have no opening date"}{p.closes_at ? ` and close ${fmtDate(p.closes_at, tz)}` : ""}.{p.places ? ` ${p.places} places.` : ""}</p>
         </Section>
       </div>
 

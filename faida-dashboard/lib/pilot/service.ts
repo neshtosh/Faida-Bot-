@@ -12,6 +12,7 @@ import { decryptJson, decryptString, encryptJson, encryptString, hashUserId, isE
 import { normaliseKenyanPhone } from "./phone";
 import type { OrgContext } from "./orgAuth";
 import { isRole } from "./roles";
+import { orgTimeZone, zonedToUtc } from "./time";
 
 export class PilotError extends Error {}
 
@@ -326,7 +327,7 @@ export async function createSession(ctx: OrgContext, programmeId: string, input:
   if (!input.title.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.time)) throw new PilotError("A title, a date and a time are required.");
   return store().insert("programme_sessions", {
     org_id: ctx.org.id, programme_id: prog.id, title: input.title.trim(),
-    starts_at: new Date(`${input.date}T${input.time}:00+03:00`).toISOString(),
+    starts_at: zonedToUtc(input.date, input.time, orgTimeZone(ctx.org)).toISOString(),
     place: input.place.trim(), bring: input.bring.trim(),
   });
 }
@@ -338,13 +339,20 @@ export async function listSessions(ctx: OrgContext, programmeId: string) {
 
 export async function getSessionWithAttendance(ctx: OrgContext, sessionId: string) {
   const session = own(ctx, await store().get("programme_sessions", sessionId), "Session");
-  const [participants, attendance] = await Promise.all([
+  const [participants, attendance, rsvps] = await Promise.all([
     listParticipants(ctx, session.programme_id),
     store().list("attendance", { session_id: session.id }),
+    store().list("session_rsvps", { session_id: session.id }),
   ]);
   const marks = new Map(attendance.map((a) => [a.participation_id, a.status as string]));
+  // What each person said beforehand in the chat (migration 13), with any note they added
+  const replies = new Map(rsvps.map((r) => [r.participation_id, { response: r.response as "yes" | "no", note: decryptString(r.note_enc), at: r.responded_at as string }]));
   const enrolled = participants.filter((x) => ["enrolled", "completed"].includes(x.participation.status));
-  return { session, enrolled: enrolled.map((x) => ({ ...x, mark: marks.get(x.participation.id) || null })) };
+  return {
+    session,
+    enrolled: enrolled.map((x) => ({ ...x, mark: marks.get(x.participation.id) || null, rsvp: replies.get(x.participation.id) || null })),
+    rsvpCounts: { yes: rsvps.filter((r) => r.response === "yes").length, no: rsvps.filter((r) => r.response === "no").length },
+  };
 }
 
 export async function markAttendance(ctx: OrgContext, sessionId: string, participationId: string, status: "present" | "absent" | "excused") {
@@ -430,7 +438,7 @@ export async function updateCase(ctx: OrgContext, caseId: string, patch: { assig
     if (patch.assignee_id) own(ctx, await store().get("org_members", patch.assignee_id), "Member");
     body.assignee_id = patch.assignee_id || null;
   }
-  if (patch.type && ["missed_session", "concern", "grievance", "safeguarding", "missing_document"].includes(patch.type)) {
+  if (patch.type && ["missed_session", "concern", "grievance", "safeguarding", "missing_document", "question"].includes(patch.type)) {
     body.type = patch.type;
     body.visibility = patch.type === "safeguarding" ? "authorised_only" : c.visibility;
   }

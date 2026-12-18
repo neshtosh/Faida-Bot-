@@ -15,6 +15,7 @@ export default async function ProgrammeLayout({ children, params }: { children: 
     can(role, "decide") && { href: "/applications", label: "Applications" },
     can(role, "attendance") && { href: "/sessions", label: "Sessions" },
     can(role, "cases") && { href: "/cases", label: "Cases" },
+    (can(role, "engage") || can(role, "report")) && { href: "/engage", label: "Engage" },
     can(role, "report") && { href: "/report", label: "Report" },
     can(role, "setup") && { href: "/setup", label: "Setup" },
   ].filter(Boolean) as { href: string; label: string }[];

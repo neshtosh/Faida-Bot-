@@ -8,7 +8,7 @@
  *                                        with that password (the dashboard then signs in)
  *   accept_invite   {}                   after choosing a password from an invite link
  *   signed_in       {}                   records the sign-in time
- *   save_profile    { name, kind, about, website, contact_*, area, wards }   admins only
+ *   save_profile    { name, kind, about, website, contact_*, area, wards, timezone }   admins only
  *   invite_member   { name, email, role, safeguarding }                      admins only
  *   resend_member_invite { member_id }                                       admins only
  */
@@ -31,6 +31,18 @@ function requireAdminRole(ctx: StaffContext) {
 }
 
 const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+
+/** An IANA time zone such as Africa/Accra, or null (organisations.profile.timezone, migration 13). */
+function validTimeZone(v: unknown): string | null {
+  const tz = clip(v, 64);
+  if (!tz) return null;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return tz;
+  } catch {
+    return null;
+  }
+}
 
 serve(async (req, body) => {
   const sb = admin();
@@ -76,6 +88,7 @@ serve(async (req, body) => {
         contact_email: email, contact_phone: clip(body.contact_phone, 40).replace(/^\+/, ""),
         area: clip(body.area, 300), wards: clip(body.wards, 500),
         about: clip(body.about, 2000), website: clip(body.website, 300),
+        timezone: validTimeZone(body.timezone) || ctx.org.profile?.timezone || "Africa/Nairobi",
       };
       const kind = ORG_KINDS.has(String(body.kind)) ? String(body.kind) : ctx.org.kind;
       await q(sb.from("organisations").update({ name, kind, profile, updated_at: now() }).eq("id", ctx.org.id));

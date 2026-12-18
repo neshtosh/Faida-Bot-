@@ -25,6 +25,7 @@ const TABLES = [
   "organisations", "org_members", "programmes", "people", "participations",
   "consents", "programme_applications", "decisions", "programme_sessions",
   "attendance", "cases", "participation_events", "outbox", "programme_enquiries",
+  "session_rsvps", "org_info", "surveys", "survey_responses",
   "org_invites",
 ];
 
@@ -51,6 +52,13 @@ function defaultsFor(table, now) {
     case "decisions": return { reason: "", decided_by: null, decided_at: now };
     case "programme_sessions": return { place: "", bring: "", status: "planned", held_at: null, created_at: now };
     case "attendance": return { marked_by: null, marked_at: now };
+    case "session_rsvps": return { note_enc: null, responded_at: now };
+    case "org_info": return { programme_id: null, body: "", body_sw: "", status: "published", announced_at: null, created_by: null, created_at: now, updated_at: now };
+    case "surveys": return {
+      kind: "survey", intro: "", intro_sw: "", questions: [], audience: "taking_part", anonymous: false,
+      status: "draft", closes_at: null, sent_at: null, created_by: null, created_at: now, updated_at: now,
+    };
+    case "survey_responses": return { answers_enc: null, status: "started", started_at: now, completed_at: null };
     case "cases": return {
       status: "open", visibility: "programme_team", assignee_id: null, summary: "", outcome: null,
       messages_enc: null, opened_at: now, resolved_at: null, closed_at: null, updated_at: now,
@@ -76,11 +84,13 @@ const UNIQUE = {
   participations: [["programme_id", "person_id"], ["reference_code"]],
   programme_applications: [["participation_id"]],
   attendance: [["session_id", "participation_id"]],
+  session_rsvps: [["session_id", "participation_id"]],
+  survey_responses: [["survey_id", "participation_id"]],
   cases: [["reference"]],
 };
 
 /** Tables with an updated_at column the store keeps current. */
-const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries", "organisations", "org_invites"]);
+const TOUCH = new Set(["programmes", "participations", "programme_applications", "cases", "programme_enquiries", "organisations", "org_invites", "org_info", "surveys"]);
 
 /**
  * What the database does when a row is deleted, for the file store:

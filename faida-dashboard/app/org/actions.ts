@@ -14,6 +14,7 @@ import { callFunction } from "@/lib/pilot/functions";
 import { noStoreFetch } from "@/lib/supabase";
 import { getPilotStore } from "@/lib/pilot/store";
 import * as svc from "@/lib/pilot/service";
+import * as eng from "@/lib/pilot/engagement";
 import type { Permission } from "@/lib/pilot/roles";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "");
@@ -140,7 +141,7 @@ export async function forgotPasswordAction(fd: FormData) {
 export async function updateProfileAction(fd: FormData) {
   await run("profile", "/org/profile", async (ctx) => {
     const input: Record<string, string> = { action: "save_profile" };
-    for (const k of ["name", "kind", "about", "website", "contact_name", "contact_role", "contact_email", "contact_phone", "area", "wards"]) input[k] = str(fd, k);
+    for (const k of ["name", "kind", "about", "website", "contact_name", "contact_role", "contact_email", "contact_phone", "area", "wards", "timezone"]) input[k] = str(fd, k);
     await callFunction("org-workspace", input, { accessToken: ctx.accessToken });
     return "Profile saved.";
   });
@@ -255,6 +256,83 @@ export async function markHeldAction(fd: FormData) {
   await run("attendance", `/org/programmes/${id}/sessions/${sid}`, async (ctx) => {
     const n = await svc.markSessionHeld(ctx, sid, fd.get("askFeedback") === "on");
     return n ? `Session marked as held. ${n} participant${n === 1 ? "" : "s"} will be asked how it went.` : "Session marked as held.";
+  });
+}
+
+// ── Engagement: information, announcements, polls and surveys ──
+
+const infoInput = (fd: FormData): eng.InfoInput => ({
+  title: str(fd, "title"), body: str(fd, "body"), body_sw: str(fd, "body_sw"), scope: str(fd, "scope"), status: str(fd, "status"),
+});
+
+export async function saveInfoAction(fd: FormData) {
+  const id = str(fd, "programmeId"), iid = str(fd, "infoId");
+  const back = iid ? `/org/programmes/${id}/engage/info/${iid}` : `/org/programmes/${id}/engage`;
+  await run("engage", back, async (ctx) => {
+    const row = iid ? await eng.updateInfo(ctx, iid, id, infoInput(fd)) : await eng.createInfo(ctx, id, infoInput(fd));
+    const sendNow = fd.get("announce") === "on" && str(fd, "status") !== "draft";
+    if (sendNow && !iid) {
+      const n = await eng.announceInfo(ctx, row.id);
+      return { to: `/org/programmes/${id}/engage`, msg: `Saved, and sent to ${n} ${n === 1 ? "person" : "people"}. Faida answers their questions from it.` };
+    }
+    return { to: `/org/programmes/${id}/engage`, msg: "Saved. Faida answers people's questions from it." };
+  });
+}
+
+export async function announceInfoAction(fd: FormData) {
+  const id = str(fd, "programmeId"), iid = str(fd, "infoId");
+  await run("engage", `/org/programmes/${id}/engage/info/${iid}`, async (ctx) => {
+    const n = await eng.announceInfo(ctx, iid);
+    return `Sent to ${n} ${n === 1 ? "person" : "people"}. They can reply with questions.`;
+  });
+}
+
+export async function deleteInfoAction(fd: FormData) {
+  const id = str(fd, "programmeId"), iid = str(fd, "infoId");
+  await run("engage", `/org/programmes/${id}/engage/info/${iid}`, async (ctx) => {
+    await eng.deleteInfo(ctx, iid);
+    return { to: `/org/programmes/${id}/engage`, msg: "Deleted. Faida no longer answers from it." };
+  });
+}
+
+const surveyInput = (fd: FormData): eng.SurveyInput => ({
+  kind: str(fd, "kind"), title: str(fd, "title"), intro: str(fd, "intro"), intro_sw: str(fd, "intro_sw"),
+  questions: str(fd, "questions"), audience: str(fd, "audience"), anonymous: fd.get("anonymous") === "on", closes_at: str(fd, "closes_at"),
+});
+
+export async function saveSurveyAction(fd: FormData) {
+  const id = str(fd, "programmeId"), sid = str(fd, "surveyId");
+  await run("engage", sid ? `/org/programmes/${id}/engage/surveys/${sid}` : `/org/programmes/${id}/engage`, async (ctx) => {
+    if (sid) {
+      await eng.updateSurvey(ctx, sid, surveyInput(fd));
+      return { to: `/org/programmes/${id}/engage/surveys/${sid}`, msg: "Saved." };
+    }
+    const s = await eng.createSurvey(ctx, id, surveyInput(fd));
+    return { to: `/org/programmes/${id}/engage/surveys/${s.id}`, msg: "Draft saved. Check it, then send it." };
+  });
+}
+
+export async function sendSurveyAction(fd: FormData) {
+  const id = str(fd, "programmeId"), sid = str(fd, "surveyId");
+  await run("engage", `/org/programmes/${id}/engage/surveys/${sid}`, async (ctx) => {
+    const n = await eng.sendSurvey(ctx, sid);
+    return `Sent to ${n} ${n === 1 ? "person" : "people"}. Answers appear here as they come in.`;
+  });
+}
+
+export async function closeSurveyAction(fd: FormData) {
+  const id = str(fd, "programmeId"), sid = str(fd, "surveyId");
+  await run("engage", `/org/programmes/${id}/engage/surveys/${sid}`, async (ctx) => {
+    await eng.closeSurvey(ctx, sid);
+    return "Closed. Nobody new can answer.";
+  });
+}
+
+export async function deleteSurveyAction(fd: FormData) {
+  const id = str(fd, "programmeId"), sid = str(fd, "surveyId");
+  await run("engage", `/org/programmes/${id}/engage/surveys/${sid}`, async (ctx) => {
+    await eng.deleteSurvey(ctx, sid);
+    return { to: `/org/programmes/${id}/engage`, msg: "Draft deleted." };
   });
 }
 

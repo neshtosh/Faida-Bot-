@@ -518,3 +518,48 @@ The WhatsApp bot stays on Railway and needs no changes for this.
 **Not built yet:** moving the rest of the organisation workspace
 (programmes, sign-ups, applications, sessions, cases and reports) to Edge
 Functions. That's Phase 2.
+
+### 14.3 Engagement: beyond applications (December 2026)
+
+Faida is the way an organisation and its people stay in touch through the
+whole relationship, not only at application time. The same WhatsApp chat now
+also carries:
+
+| What | Organisation (dashboard) | Person (WhatsApp) |
+|---|---|---|
+| **Questions about the programme** | Nothing to do: Faida answers from the programme's description, sessions and published information | Asks in their own words ("Will the training still happen tomorrow?") |
+| **Session RSVPs** | Session page shows who said they're coming or can't, with what they added; staff still mark attendance | "Ntakuja", "I can't make it tomorrow" |
+| **Questions for the team** | A case of type *Question for the team*, answered like any case | Faida opens it when it can't answer from what's published, and gives a reference |
+| **Information for members and participants** | *Engage* tab: entries for one programme or the whole organisation (member benefits, meeting details, contacts, FAQs), in English and optionally Kiswahili | Faida answers from them |
+| **Announcements** | Send an entry as a message, to everyone it's for who has said YES | Gets it; can reply with questions |
+| **Polls, surveys and consultations** | *Engage* tab: questions one per line (choices, optional questions, Kiswahili), audience, closing date, anonymous or not; send; results with counts, written answers and a CSV | Invitation; replies START (or YES, or tells Faida); answers one question at a time; LATER pauses |
+| **Concerns, safeguarding reports, feedback, leaving** | Cases and the person's timeline | In their own words; leaving still needs YES |
+
+**Who the agent helps, and how** (`docs/AGENT-ARCHITECTURE.md` §14, Phase 2):
+someone an organisation signed up, who hasn't joined Faida's own service, is
+helped with their programmes only (*programme-only mode*), under the consent
+they gave that programme. They aren't asked profile questions or shown offers.
+FAIDA (or JIUNGE) takes them to Faida's own sign-up and privacy notice. Someone
+who has joined Faida gets both: their programmes and opportunity search.
+
+**Anonymous surveys.** Staff never see who gave which answer. Written answers
+and the CSV appear only once 3 people have answered. The response is linked to
+the person in the database only so they can't answer twice.
+
+**Time zones.** Each organisation sets its time zone on its profile page
+(`organisations.profile.timezone`, default Africa/Nairobi). Session times are
+entered and shown in it, reminders go out between 4pm and 8pm local time, and
+Faida tells people times in it.
+
+**Not built:** a person's own account records (a SACCO member's balance, loans
+or dividends). That needs a link to the organisation's own system; until then
+Faida passes those questions to the team.
+
+**To switch it on:**
+1. Run `faida-export/supabase/migrations/13_engagement.sql` in the SQL editor.
+2. Redeploy the `org-workspace` Edge Function (it now saves the time zone):
+   `npx supabase functions deploy org-workspace --no-verify-jwt`
+3. Deploy the bot (Railway) and the dashboard (Vercel) from this branch.
+4. On the WhatsApp Cloud API, submit the two new templates in
+   `src/lib/pilot-templates.js` (`announcement`, `survey_invite`) for approval;
+   until then `PILOT_TEMPLATE_MODE=text` sends them as plain text.

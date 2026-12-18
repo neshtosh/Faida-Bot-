@@ -35,6 +35,7 @@ success, move on. If it errors, STOP — do not proceed to the next file.
 | 11   | [10_programme_enquiries.sql](./10_programme_enquiries.sql) | Enquiries from the “Tell us about your programme” form on the site |
 | 12   | [11_org_onboarding.sql](./11_org_onboarding.sql) | Organisations sign themselves up: status and profile, staff linked to Supabase Auth users, invites |
 | 13   | [12_invite_cron.sql](./12_invite_cron.sql) | pg_cron job that sends due invites every minute. Store the two Vault secrets first (see the file) |
+| 14   | [13_engagement.sql](./13_engagement.sql) | Engagement: session RSVPs, questions for the team, information for members, announcements, polls, surveys and consultations |
 
 **Tip:** If SQL Editor shows "1 query run" with no errors, you're good. For
 `03_seed_benefits.sql` the output of the last block is a NOTICE with the

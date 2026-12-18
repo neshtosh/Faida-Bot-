@@ -19,6 +19,7 @@ const CAN = {
   cases: ["org_admin", "programme_manager", "field_officer"],
   people: ["org_admin", "programme_manager", "field_officer"],
   report: ["org_admin", "programme_manager", "me_viewer"],
+  engage: ["org_admin", "programme_manager"],
   members: ["org_admin"],
   profile: ["org_admin"],
 } as const;

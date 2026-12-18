@@ -1,3 +1,4 @@
+import { orgTimeZone } from "@/lib/pilot/time";
 import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { listCases, listMembers, listParticipants } from "@/lib/pilot/service";
@@ -6,6 +7,7 @@ import { Badge, Empty, Flash, Section } from "@/components/org/ui";
 
 export default async function CasesPage({ params, searchParams }: { params: { id: string }; searchParams: { msg?: string; err?: string; show?: string } }) {
   const ctx = await requireOrgContext("cases");
+  const tz = orgTimeZone(ctx.org);
   const { visible, hidden } = await listCases(ctx, params.id);
   const [people, members] = await Promise.all([listParticipants(ctx, params.id), listMembers(ctx)]);
   const nameOf = new Map(people.map((r) => [r.participation.id, r.name]));
@@ -36,7 +38,7 @@ export default async function CasesPage({ params, searchParams }: { params: { id
                     <td className="py-2 pr-3">{nameOf.get(c.participation_id) || "—"}</td>
                     <td className="py-2 pr-3"><Badge tone={CASE_STATUS[c.status].tone}>{CASE_STATUS[c.status].label}</Badge></td>
                     <td className="py-2 pr-3">{c.assignee_id ? memberOf.get(c.assignee_id) || "—" : <span className="text-slate-400">Nobody</span>}</td>
-                    <td className="py-2 text-slate-500">{fmtDateTime(c.opened_at)}{c.status !== "closed" && ageDays(c.opened_at) >= 2 ? <span className="ml-1 text-amber-700">({ageDays(c.opened_at)} days)</span> : null}</td>
+                    <td className="py-2 text-slate-500">{fmtDateTime(c.opened_at, tz)}{c.status !== "closed" && ageDays(c.opened_at) >= 2 ? <span className="ml-1 text-amber-700">({ageDays(c.opened_at)} days)</span> : null}</td>
                   </tr>
                 ))}
               </tbody>

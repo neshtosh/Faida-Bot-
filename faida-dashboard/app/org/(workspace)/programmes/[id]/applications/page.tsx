@@ -1,3 +1,4 @@
+import { orgTimeZone } from "@/lib/pilot/time";
 import Link from "next/link";
 import { requireOrgContext } from "@/lib/pilot/orgAuth";
 import { getProgramme, listParticipants } from "@/lib/pilot/service";
@@ -7,6 +8,7 @@ import { Badge, Empty, Flash, Section } from "@/components/org/ui";
 
 export default async function ApplicationsPage({ params, searchParams }: { params: { id: string }; searchParams: { msg?: string; err?: string } }) {
   const ctx = await requireOrgContext("decide");
+  const tz = orgTimeZone(ctx.org);
   const programme = await getProgramme(ctx, params.id);
   const people = await listParticipants(ctx, params.id);
   const apps = await requirePilotStore().list("programme_applications", { programme_id: programme.id });
@@ -39,7 +41,7 @@ export default async function ApplicationsPage({ params, searchParams }: { param
                   {missing ? <Badge tone="amber">{missing} missing</Badge> : null}
                 </td>
                 <td className="py-2 pr-3"><Badge tone={st.tone}>{st.label}</Badge></td>
-                <td className="py-2 text-slate-500">{fmtDateTime(app?.submitted_at)}</td>
+                <td className="py-2 text-slate-500">{fmtDateTime(app?.submitted_at, tz)}</td>
               </tr>
             );
           })}
