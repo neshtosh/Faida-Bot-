@@ -41,25 +41,6 @@ let currentQr = null;
 let qrGeneratedAt = null;
 
 /**
- * How long each pairing QR is kept before the bot makes a new one, and how
- * often the /qr page reloads: QR_REFRESH_MINUTES (default 60, 1 to 240).
- * WhatsApp decides how long a code stays scannable on its side; if a scan
- * fails, reload the page or lower this.
- */
-function qrLifetimeMs() {
-  const minutes = Number(process.env.QR_REFRESH_MINUTES);
-  const m = Number.isFinite(minutes) && minutes >= 1 ? Math.min(minutes, 240) : 60;
-  return Math.round(m * 60 * 1000);
-}
-
-/** "1 hour", "30 minutes". */
-function qrLifetimeLabel() {
-  const m = Math.round(qrLifetimeMs() / 60000);
-  if (m % 60 === 0) return m === 60 ? "1 hour" : `${m / 60} hours`;
-  return m === 1 ? "1 minute" : `${m} minutes`;
-}
-
-/**
  * Returns true when running inside a Railway deployment.
  */
 function isRailwayRuntime() {
@@ -160,8 +141,7 @@ function clearCurrentQr() {
  * Builds a mobile-friendly HTML page for scanning the QR code.
  */
 function buildQrHtml(dataUrl) {
-  // Reload when this code's time is up; the script below reloads sooner if a new code appears
-  const refreshSeconds = botStatus === "awaiting_qr_scan" ? Math.round(qrLifetimeMs() / 1000) : 0;
+  const refreshSeconds = botStatus === "awaiting_qr_scan" ? 15 : 0;
   const refreshMeta = refreshSeconds
     ? `<meta http-equiv="refresh" content="${refreshSeconds}">`
     : "";
@@ -233,20 +213,9 @@ function buildQrHtml(dataUrl) {
       <li>Go to <strong>Settings → Linked Devices → Link a Device</strong></li>
       <li>Point your camera at the QR code above</li>
     </ol>
-    <div class="note">This code is replaced every ${qrLifetimeLabel()}. The page updates by itself when a new one is ready. If scanning fails, reload the page.</div>
+    <div class="note">QR codes expire in about 60 seconds. This page auto-refreshes with a new one.</div>
     <div class="status">Generated: ${qrGeneratedAt || "just now"}</div>
   </div>
-  <script>
-    // Check every 20 seconds: reload only if the bot made a new code or is now connected
-    (function () {
-      var shown = ${JSON.stringify(qrGeneratedAt || "")};
-      setInterval(function () {
-        fetch("/health", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (h) {
-          if (h.bot === "connected" || (h.qrGeneratedAt && h.qrGeneratedAt !== shown)) location.reload();
-        }).catch(function () {});
-      }, 20000);
-    })();
-  </script>
 </body>
 </html>`;
 }
@@ -328,7 +297,6 @@ function startHealthServer(port) {
         status: "ok",
         service: "faida-bot",
         bot: botStatus,
-        qrGeneratedAt: currentQr ? qrGeneratedAt : null,
         publicUrl: getPublicBaseUrl(),
         setupHint: getPublicUrlSetupHint(),
         timestamp: new Date().toISOString(),
@@ -438,6 +406,4 @@ module.exports = {
   getPublicBaseUrl,
   getPublicUrlSetupHint,
   isRailwayRuntime,
-  qrLifetimeMs,
-  qrLifetimeLabel,
 };
