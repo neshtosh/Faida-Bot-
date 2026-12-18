@@ -310,7 +310,7 @@ Baileys uses QR scan to link WhatsApp. On Railway:
 3. Open that link on your phone (or share it with someone who needs to scan)
 4. Scan the QR on the page: **WhatsApp → Settings → Linked Devices → Link a Device**
 
-The terminal still shows an ASCII QR as a backup. The web page auto-refreshes every 15 seconds while waiting for a scan.
+The terminal still shows an ASCII QR as a backup. Each QR is kept for an hour (`QR_REFRESH_MINUTES`, default 60); the web page reloads by itself when a new one is made. If a scan fails, reload the page, or set a shorter time.
 
 Direct image link (optional): `https://your-service.up.railway.app/qr.png?token=<QR_ACCESS_TOKEN>`
 

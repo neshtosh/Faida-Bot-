@@ -24,7 +24,7 @@ const { getOrCreate } = require("../lib/session");
 const { startReminderScheduler } = require("../lib/reminders");
 const { logIncoming, logReply, logError, logger } = require("../lib/logger");
 const { validateEnv } = require("../lib/env");
-const { startHealthServer, registerRoute, setBotStatus, setCurrentQr, clearCurrentQr, getQrPageUrl, getPublicUrlSetupHint } = require("../lib/health");
+const { startHealthServer, registerRoute, setBotStatus, setCurrentQr, clearCurrentQr, getQrPageUrl, getPublicUrlSetupHint, qrLifetimeMs, qrLifetimeLabel } = require("../lib/health");
 const { createBaileysChannel, createCloudChannel } = require("../lib/channel");
 const cloud = require("../lib/whatsapp-cloud");
 const { startPilotScheduler } = require("../lib/pilot");
@@ -157,6 +157,8 @@ async function startBot() {
     },
     printQRInTerminal: false,
     generateHighQualityLinkPreview: false,
+    // Keep each pairing QR for QR_REFRESH_MINUTES (default 1 hour) instead of Baileys' 60/20 seconds
+    qrTimeout: qrLifetimeMs(),
   });
 
   sock.ev.on("creds.update", saveCreds);
@@ -186,7 +188,7 @@ async function startBot() {
       }
       console.log("📱 Or scan the QR above in this terminal.");
       console.log("   WhatsApp → Settings → Linked Devices → Link a Device\n");
-      console.log("⏳ QR expires in ~60 seconds — page auto-refreshes with a new one.\n");
+      console.log(`⏳ A new QR is made every ${qrLifetimeLabel()}; the page updates by itself.\n`);
     }
 
     if (connection === "close") {
